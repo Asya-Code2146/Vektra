@@ -974,105 +974,107 @@ export function StudioWorkspace({
 
   return (
     <div className="vektra-studio-root flex flex-col bg-slate-950 text-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-2">
-        <div className="flex items-center gap-2.5">
+      <header className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-2.5 py-2 sm:px-3">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:px-2.5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Galeri</span>
+            <span className="hidden sm:inline">Galeri</span>
           </Link>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Judul proyek"
-            className="w-40 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-white hover:border-slate-700 focus:border-sky-500 focus:bg-slate-950 focus:outline-none sm:w-56"
+            className="w-28 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs font-semibold text-white hover:border-slate-700 focus:border-sky-500 focus:bg-slate-950 focus:outline-none sm:w-52 sm:px-2 sm:text-sm"
           />
-          <span className="hidden rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300 md:inline-block">
+          <span className="hidden rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300 lg:inline-block">
             Input: {inputMethod}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto sm:gap-1.5">
           <button
             type="button"
             onClick={handleUndo}
             title="Undo"
-            className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+            className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
           >
-            <Undo2 className="h-4 w-4" />
+            <Undo2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
           <button
             type="button"
             onClick={handleRedo}
             title="Redo"
-            className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+            className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
           >
-            <Redo2 className="h-4 w-4" />
+            <Redo2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
 
           <button
             type="button"
             onClick={() => setHandTrackingActive((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+            title="On-Cam Hand Tracking"
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition sm:px-2.5 ${
               handTrackingActive
                 ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                 : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
             }`}
           >
             <Camera className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">On-Cam</span>
+            <span className="hidden md:inline">On-Cam</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowPaperScan(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            title="Scan Sketsa Kertas"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:px-2.5"
           >
             <ScanLine className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Scan Kertas</span>
+            <span className="hidden md:inline">Scan Kertas</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShow3DModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/20 px-2.5 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/20 px-2 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 sm:gap-1.5 sm:px-2.5"
           >
             <Box className="h-3.5 w-3.5" />
-            <span>3D 360°</span>
+            <span>3D</span>
           </button>
 
           <button
             type="button"
             onClick={handleCloudSave}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:gap-1.5 sm:px-2.5"
           >
             {saveState === 'saved' ? (
               <Check className="h-3.5 w-3.5 text-emerald-400" />
             ) : (
               <Cloud className="h-3.5 w-3.5 text-sky-400" />
             )}
-            <span>
+            <span className="hidden sm:inline">
               {saveState === 'saving'
                 ? 'Menyimpan...'
                 : saveState === 'saved'
-                ? 'Tersimpan Cloud'
+                ? 'Tersimpan'
                 : saveState === 'local'
-                ? 'Tersimpan Lokal'
+                ? 'Lokal'
                 : 'Simpan'}
             </span>
           </button>
 
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => setShowExportMenu((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 sm:gap-1.5 sm:px-3"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Ekspor</span>
+              <span className="hidden sm:inline">Ekspor</span>
             </button>
 
             {showExportMenu && (
@@ -1141,7 +1143,9 @@ export function StudioWorkspace({
             )}
           </div>
 
-          <PwaInstallButton />
+          <div className="hidden sm:block">
+            <PwaInstallButton />
+          </div>
         </div>
       </header>
 
@@ -1169,7 +1173,7 @@ export function StudioWorkspace({
       </nav>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-16 shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-r border-slate-800 bg-slate-900/80 py-3 sm:w-52 sm:items-stretch sm:px-3">
+        <aside className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-slate-800 bg-slate-900/80 py-2 sm:w-52 sm:items-stretch sm:gap-1.5 sm:px-3 sm:py-3">
           <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:block">
             Alat {fieldDef.shortLabel}
           </div>
@@ -1269,7 +1273,7 @@ export function StudioWorkspace({
             />
           </div>
 
-          <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur">
+          <div className="absolute bottom-3 left-3 hidden items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur sm:flex">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
             <span>{aiFeedback}</span>
           </div>

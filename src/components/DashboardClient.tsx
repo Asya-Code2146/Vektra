@@ -180,7 +180,7 @@ export function DashboardClient() {
           <div className="max-w-3xl space-y-4">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>100% AI Lokal di Browser • Tanpa API Key Pihak Ketiga</span>
+              <span>Ruang Kreatif Presisi • 2D ke 3D</span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
               Satu Kanvas Cerdas untuk 7 Bidang Kreatif
@@ -324,6 +324,12 @@ export function DashboardClient() {
           )}
         </section>
       </main>
+
+      <footer className="border-t border-slate-800/80 bg-slate-950/90 py-6 text-center text-xs text-slate-400">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          © 2026 Vektra — AI Creative Studio. Seluruh hak cipta dilindungi.
+        </div>
+      </footer>
 
       <dialog
         ref={dialogRef}
