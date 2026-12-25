@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Box, Download, RotateCcw, X } from 'lucide-react';
+import { Box, Download, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   buildProcedural3DFromImageData,
   exportGroupToGLB,
@@ -29,11 +29,13 @@ export function ThreeViewerModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const groupRef = useRef<THREE.Group | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
 
   const [mode, setMode] = useState<MeshBuildMode>(defaultMode);
   const [depthScale, setDepthScale] = useState(1.2);
   const [wireframe, setWireframe] = useState(false);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(false);
 
   useEffect(() => {
     setMode(defaultMode);
@@ -60,7 +62,8 @@ export function ThreeViewerModal({
     scene.background = new THREE.Color(0x090d16);
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, -1.6, 5.4);
+    camera.position.set(0, 0, 5.6);
+    cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(width, height);
@@ -71,8 +74,16 @@ export function ThreeViewerModal({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
+    controls.enableRotate = true;
+    controls.enableZoom = true;
+    controls.enablePan = true;
+    controls.minDistance = 1.6;
+    controls.maxDistance = 16;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
     controls.autoRotate = autoRotate;
-    controls.autoRotateSpeed = 1.6;
+    controls.autoRotateSpeed = 1.4;
+    controlsRef.current = controls;
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.75);
     scene.add(ambient);
@@ -136,6 +147,30 @@ export function ThreeViewerModal({
     };
   }, [open, sourceCanvas, mode, depthScale, wireframe, autoRotate]);
 
+  const setCameraPreset = (preset: '2d' | '3d') => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    ctrl.target.set(0, 0, 0);
+    if (preset === '2d') {
+      cam.position.set(0, 0, 5.6);
+    } else {
+      cam.position.set(3.2, -2.4, 4.6);
+    }
+    ctrl.update();
+  };
+
+  const adjustZoom = (factor: number) => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    const dir = new THREE.Vector3().subVectors(cam.position, ctrl.target);
+    const nextLen = Math.max(1.6, Math.min(16, dir.length() * factor));
+    dir.setLength(nextLen);
+    cam.position.copy(ctrl.target).add(dir);
+    ctrl.update();
+  };
+
   const handleExport = async (format: 'glb' | 'obj') => {
     if (!groupRef.current) return;
     const blob =
@@ -174,11 +209,50 @@ export function ThreeViewerModal({
         </button>
       </div>
 
-      <div className="grid gap-4 p-4 lg:grid-cols-[1fr_240px]">
-        <div
-          ref={mountRef}
-          className="h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#090d16] sm:h-[440px]"
-        />
+      <div className="grid gap-4 p-4 lg:grid-cols-[1fr_250px]">
+        <div className="relative h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#090d16] sm:h-[440px]">
+          <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+          <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/85 p-1 backdrop-blur">
+            <button
+              type="button"
+              onClick={() => setCameraPreset('2d')}
+              className="rounded-md px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+            >
+              Tampak 2D
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraPreset('3d')}
+              className="rounded-md px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-800"
+            >
+              Tampak 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustZoom(0.8)}
+              aria-label="Zoom In"
+              className="rounded-md p-1 text-slate-200 hover:bg-slate-800"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustZoom(1.25)}
+              aria-label="Zoom Out"
+              className="rounded-md p-1 text-slate-200 hover:bg-slate-800"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraPreset('2d')}
+              aria-label="Reset Posisi Kamera"
+              className="rounded-md p-1 text-slate-200 hover:bg-slate-800"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
 
         <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="space-y-4">
@@ -224,7 +298,7 @@ export function ThreeViewerModal({
             </label>
 
             <label className="flex items-center justify-between text-xs text-slate-300">
-              <span>Putar Otomatis 360°</span>
+              <span>Putar Otomatis</span>
               <input
                 type="checkbox"
                 checked={autoRotate}
@@ -233,7 +307,7 @@ export function ThreeViewerModal({
             </label>
 
             <p className="text-[11px] leading-relaxed text-slate-400">
-              Seret untuk memutar 360° (atas, bawah, kiri, kanan), scroll untuk zoom.
+              Seret bebas ke segala arah untuk memutar 360° (atas, bawah, kiri, kanan), scroll atau cubit layar untuk zoom in/out, dan klik kanan untuk menggeser.
             </p>
           </div>
 
