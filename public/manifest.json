@@ -1,0 +1,25 @@
+{
+  "name": "Vektra — AI Creative Studio",
+  "short_name": "Vektra",
+  "description": "All-in-One AI Creative Studio PWA untuk 7 bidang kreatif dengan AI lokal di browser dan pratinjau 3D 360 derajat.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

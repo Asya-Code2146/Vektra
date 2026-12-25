@@ -1,0 +1,131 @@
+import type { CreativeField, FieldDefinition } from '@/types/studio';
+
+export const FIELD_DEFINITIONS: FieldDefinition[] = [
+  {
+    id: 'graphic',
+    label: 'Desainer Grafis',
+    shortLabel: 'Grafis',
+    tagline: 'Vector, bentuk presisi, tipografi & poster',
+    accentHex: '#38bdf8',
+    defaultTool: 'rect',
+    defaultOverlay: 'rule_thirds',
+    defaultMeshMode: 'extrude',
+    recommendedTools: ['rect', 'circle', 'triangle', 'line', 'text', 'fill', 'pen', 'eyedropper'],
+    quickPresets: [
+      { id: 'poster_grid', label: 'Grid 1/3 Poster', action: 'overlay:rule_thirds' },
+      { id: 'badge_shape', label: 'Tambah Badge Vector', action: 'stamp:badge' },
+      { id: 'harmony_triadic', label: 'Palet Triadic AI', action: 'harmony:triadic' },
+    ],
+    palette: ['#38bdf8', '#0ea5e9', '#f43f5e', '#facc15', '#ffffff', '#0f172a'],
+  },
+  {
+    id: 'illustrator',
+    label: 'Ilustrator',
+    shortLabel: 'Ilustrator',
+    tagline: 'Brush sensitif tekanan, layer & pewarnaan pintar',
+    accentHex: '#a855f7',
+    defaultTool: 'brush',
+    defaultOverlay: 'none',
+    defaultMeshMode: 'relief',
+    recommendedTools: ['brush', 'pen', 'fill', 'eraser', 'eyedropper', 'line', 'circle'],
+    quickPresets: [
+      { id: 'auto_shade', label: 'Auto-Shading AI', action: 'ai:autoshade' },
+      { id: 'harmony_analogous', label: 'Palet Analogous AI', action: 'harmony:analogous' },
+      { id: 'clean_paper', label: 'Scan Sketsa Kertas', action: 'modal:paperscan' },
+    ],
+    palette: ['#a855f7', '#ec4899', '#fb923c', '#fde047', '#2dd4bf', '#1e1b4b'],
+  },
+  {
+    id: 'comic',
+    label: 'Komikus',
+    shortLabel: 'Komikus',
+    tagline: 'Panel komik, speech bubble & inking presisi',
+    accentHex: '#f59e0b',
+    defaultTool: 'pen',
+    defaultOverlay: 'comic_4panel',
+    defaultMeshMode: 'extrude',
+    recommendedTools: ['pen', 'brush', 'rect', 'line', 'text', 'fill', 'eraser'],
+    quickPresets: [
+      { id: 'panel_4', label: 'Template 4 Panel', action: 'stamp:comic_4' },
+      { id: 'panel_6', label: 'Template 6 Panel', action: 'stamp:comic_6' },
+      { id: 'speech_bubble', label: 'Tambah Speech Bubble', action: 'stamp:bubble' },
+    ],
+    palette: ['#111827', '#f59e0b', '#ef4444', '#3b82f6', '#ffffff', '#94a3b8'],
+  },
+  {
+    id: 'architect',
+    label: 'Arsitek',
+    shortLabel: 'Arsitek',
+    tagline: 'Perspektif 1/2/3 titik hilang & massa bangunan 3D',
+    accentHex: '#10b981',
+    defaultTool: 'line',
+    defaultOverlay: 'perspective_2pt',
+    defaultMeshMode: 'architecture',
+    recommendedTools: ['line', 'rect', 'pen', 'triangle', 'text', 'eraser', 'pan'],
+    quickPresets: [
+      { id: 'persp_1', label: 'Perspektif 1 Titik', action: 'overlay:perspective_1pt' },
+      { id: 'persp_2', label: 'Perspektif 2 Titik', action: 'overlay:perspective_2pt' },
+      { id: 'persp_3', label: 'Perspektif 3 Titik', action: 'overlay:perspective_3pt' },
+    ],
+    palette: ['#10b981', '#059669', '#64748b', '#e2e8f0', '#334155', '#0f172a'],
+  },
+  {
+    id: 'interior',
+    label: 'Desainer Interior',
+    shortLabel: 'Interior',
+    tagline: 'Denah tata ruang, material kayu/marmer & pratinjau 3D',
+    accentHex: '#f97316',
+    defaultTool: 'rect',
+    defaultOverlay: 'interior_plan',
+    defaultMeshMode: 'architecture',
+    recommendedTools: ['rect', 'line', 'fill', 'text', 'circle', 'eyedropper', 'eraser'],
+    quickPresets: [
+      { id: 'mat_wood', label: 'Tekstur Kayu Hangat', action: 'stamp:wood' },
+      { id: 'mat_marble', label: 'Tekstur Marmer Putih', action: 'stamp:marble' },
+      { id: 'room_wall', label: 'Denah Dinding Ruang', action: 'overlay:interior_plan' },
+    ],
+    palette: ['#b45309', '#d6d3d1', '#f5f5f4', '#475569', '#14b8a6', '#292524'],
+  },
+  {
+    id: 'game_asset',
+    label: 'Kreator Aset Game',
+    shortLabel: 'Aset Game',
+    tagline: 'Pixel/sprite grid, seamless texture & voxel 3D',
+    accentHex: '#06b6d4',
+    defaultTool: 'brush',
+    defaultOverlay: 'pixel_32',
+    defaultMeshMode: 'voxel',
+    recommendedTools: ['brush', 'fill', 'rect', 'eyedropper', 'eraser', 'line'],
+    quickPresets: [
+      { id: 'pixel_grid', label: 'Aktifkan Pixel Grid', action: 'overlay:pixel_32' },
+      { id: 'seamless_tile', label: 'Seamless Tile 2x2', action: 'ai:seamless' },
+      { id: 'voxel_3d', label: 'Pratinjau Voxel 3D', action: 'modal:3d_voxel' },
+    ],
+    palette: ['#06b6d4', '#22c55e', '#eab308', '#ef4444', '#8b5cf6', '#09090b'],
+  },
+  {
+    id: 'fashion',
+    label: 'Desain Fashion',
+    shortLabel: 'Fashion',
+    tagline: 'Template croquis, pola kain & pewarnaan busana',
+    accentHex: '#ec4899',
+    defaultTool: 'brush',
+    defaultOverlay: 'fashion_croquis',
+    defaultMeshMode: 'relief',
+    recommendedTools: ['brush', 'pen', 'fill', 'eyedropper', 'line', 'eraser'],
+    quickPresets: [
+      { id: 'croquis_guide', label: 'Panduan Croquis Tubuh', action: 'overlay:fashion_croquis' },
+      { id: 'fabric_plaid', label: 'Pola Kain Kotak', action: 'stamp:plaid' },
+      { id: 'harmony_split', label: 'Palet Busana AI', action: 'harmony:split_complementary' },
+    ],
+    palette: ['#ec4899', '#be185d', '#f43f5e', '#fde68a', '#1e293b', '#fdf2f8'],
+  },
+];
+
+export const FIELD_MAP: Record<CreativeField, FieldDefinition> = FIELD_DEFINITIONS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<CreativeField, FieldDefinition>
+);
