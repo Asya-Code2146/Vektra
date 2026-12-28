@@ -3,13 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft,
   Box,
   Brush,
   Camera,
-  Check,
+  ChevronLeft,
   Circle,
-  Cloud,
   Download,
   Eraser,
   Eye,
@@ -17,12 +15,13 @@ import {
   Hand,
   Layers,
   Minus,
+  MoreHorizontal,
   PaintBucket,
-  PenTool,
-  Pipette,
   Plus,
   Redo2,
+  Save,
   ScanLine,
+  Shapes,
   Sparkles,
   Square,
   Trash2,
@@ -30,6 +29,7 @@ import {
   Type,
   Undo2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { correctStroke } from '@/ai/lineCorrection';
 import {
@@ -51,7 +51,6 @@ import { loadSceneFromUrl, saveProjectToCloud } from '@/lib/supabase/storage';
 import type {
   CreativeField,
   GridOverlayMode,
-  InputMethod,
   ScenePayload,
   StrokePoint,
   StudioLayer,
@@ -59,13 +58,13 @@ import type {
 } from '@/types/studio';
 import { HandTrackingPanel, type HandTrackingFrame } from './HandTrackingModal';
 import { PaperScanModal } from './PaperScanModal';
-import { PwaInstallButton } from './PwaInstallButton';
 import { ThreeViewerModal } from './ThreeViewerModal';
 
 interface StudioWorkspaceProps {
   initialProjectId?: string;
   initialField?: CreativeField;
   initialTitle?: string;
+  initialOpenScan?: boolean;
 }
 
 const CANVAS_W = 1280;
@@ -81,11 +80,11 @@ function drawOverlayGuides(
   if (mode === 'none') return;
 
   ctx.save();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+  ctx.lineWidth = 1.4;
 
   if (mode === 'rule_thirds') {
-    ctx.setLineDash([6, 6]);
+    ctx.setLineDash([7, 7]);
     for (const f of [1 / 3, 2 / 3]) {
       ctx.beginPath();
       ctx.moveTo(w * f, 0);
@@ -103,7 +102,7 @@ function drawOverlayGuides(
     const gap = 18;
     const cellW = (w - pad * 2 - gap * (cols - 1)) / cols;
     const cellH = (h - pad * 2 - gap * (rows - 1)) / rows;
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
     ctx.lineWidth = 2;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -152,7 +151,7 @@ function drawOverlayGuides(
       }
     }
   } else if (mode === 'interior_plan') {
-    ctx.strokeStyle = 'rgba(249, 115, 22, 0.22)';
+    ctx.strokeStyle = 'rgba(249, 115, 22, 0.25)';
     const step = 40;
     for (let x = 0; x <= w; x += step) {
       ctx.beginPath();
@@ -170,7 +169,7 @@ function drawOverlayGuides(
     ctx.lineWidth = 3;
     ctx.strokeRect(120, 80, w - 240, h - 160);
   } else if (mode === 'pixel_32') {
-    ctx.strokeStyle = 'rgba(6, 182, 212, 0.22)';
+    ctx.strokeStyle = 'rgba(6, 182, 212, 0.25)';
     const step = 25;
     for (let x = 0; x <= w; x += step) {
       ctx.beginPath();
@@ -224,25 +223,23 @@ export function StudioWorkspace({
   initialProjectId,
   initialField = 'graphic',
   initialTitle = 'Karya Vektra Baru',
+  initialOpenScan = false,
 }: StudioWorkspaceProps) {
   const [projectId] = useState<string>(
     () => initialProjectId || crypto.randomUUID()
   );
   const [title, setTitle] = useState(initialTitle);
   const [activeField, setActiveField] = useState<CreativeField>(initialField);
-  const [activeTool, setActiveTool] = useState<ToolType>(
-    FIELD_MAP[initialField].defaultTool
-  );
+  const [activeTool, setActiveTool] = useState<ToolType>('brush');
   const [overlayMode, setOverlayMode] = useState<GridOverlayMode>(
     FIELD_MAP[initialField].defaultOverlay
   );
-  const [inputMethod, setInputMethod] = useState<InputMethod>('mouse');
 
-  const [brushColor, setBrushColor] = useState('#38bdf8');
+  const [brushColor, setBrushColor] = useState('#38BDF8');
   const [brushSize, setBrushSize] = useState(8);
   const [aiCorrectionEnabled, setAiCorrectionEnabled] = useState(true);
-  const [aiFeedback, setAiFeedback] = useState<string>('AI Studio Siap');
-  const [harmonyScheme, setHarmonyScheme] = useState<HarmonyScheme>('triadic');
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [harmonyScheme] = useState<HarmonyScheme>('triadic');
 
   const [layers, setLayers] = useState<StudioLayer[]>([
     { id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, locked: false },
@@ -251,10 +248,20 @@ export function StudioWorkspace({
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+
+  const [activeSheet, setActiveSheet] = useState<
+    'none' | 'shapes' | 'menu' | 'export' | 'layers' | 'fields' | 'color'
+  >('none');
   const [show3DModal, setShow3DModal] = useState(false);
-  const [showPaperScan, setShowPaperScan] = useState(false);
+  const [showPaperScan, setShowPaperScan] = useState(initialOpenScan);
   const [handTrackingActive, setHandTrackingActive] = useState(false);
-  const [showExportMenu, setShowExportMenu] = useState(false);
+
+  const [textDraft, setTextDraft] = useState<{
+    x: number;
+    y: number;
+    value: string;
+    fontSize: number;
+  } | null>(null);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local'>('idle');
@@ -280,6 +287,11 @@ export function StudioWorkspace({
     () => generateHarmonyPalette(brushColor, harmonyScheme),
     [brushColor, harmonyScheme]
   );
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((curr) => (curr === msg ? null : curr)), 2200);
+  }, []);
 
   const getOrCreateLayerCanvas = useCallback((id: string) => {
     let c = layerCanvasesRef.current.get(id);
@@ -405,8 +417,8 @@ export function StudioWorkspace({
     redoRef.current.push({ layerId: item.layerId, imageData: current });
     ctx.putImageData(item.imageData, 0, 0);
     compositeLayers();
-    setAiFeedback('Undo diterapkan');
-  }, [getOrCreateLayerCanvas, compositeLayers]);
+    showToast('Undo');
+  }, [getOrCreateLayerCanvas, compositeLayers, showToast]);
 
   const handleRedo = useCallback(() => {
     const item = redoRef.current.pop();
@@ -418,8 +430,8 @@ export function StudioWorkspace({
     historyRef.current.push({ layerId: item.layerId, imageData: current });
     ctx.putImageData(item.imageData, 0, 0);
     compositeLayers();
-    setAiFeedback('Redo diterapkan');
-  }, [getOrCreateLayerCanvas, compositeLayers]);
+    showToast('Redo');
+  }, [getOrCreateLayerCanvas, compositeLayers, showToast]);
 
   const buildScenePayload = useCallback((): ScenePayload => {
     return {
@@ -451,6 +463,7 @@ export function StudioWorkspace({
 
     if (!userId || !isSupabaseConfigured()) {
       setSaveState('local');
+      showToast('Tersimpan di perangkat');
       setTimeout(() => setSaveState('idle'), 2000);
       return;
     }
@@ -476,27 +489,23 @@ export function StudioWorkspace({
     });
 
     setSaveState(saved ? 'saved' : 'local');
+    showToast(saved ? 'Tersimpan ke Cloud!' : 'Tersimpan di perangkat');
     setTimeout(() => setSaveState('idle'), 2200);
-  }, [buildScenePayload, projectId, title, activeField, userId]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (userId && isSupabaseConfigured()) {
-        handleCloudSave();
-      }
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [userId, handleCloudSave]);
+  }, [buildScenePayload, projectId, title, activeField, userId, showToast]);
 
   const handleFieldSwitch = (nextField: CreativeField) => {
     setActiveField(nextField);
     const def = FIELD_MAP[nextField];
-    setActiveTool(def.defaultTool);
     setOverlayMode(def.defaultOverlay);
-    setAiFeedback(`Bidang beralih ke ${def.label} — kanvas tetap aman`);
+    setActiveSheet('none');
+    showToast(`Bidang: ${def.shortLabel}`);
   };
 
-  const getCanvasPoint = (clientX: number, clientY: number, pressure: number): StrokePoint => {
+  const getCanvasPoint = (
+    clientX: number,
+    clientY: number,
+    pressure: number
+  ): StrokePoint => {
     const canvas = displayCanvasRef.current;
     if (!canvas) return { x: 0, y: 0, pressure };
     const rect = canvas.getBoundingClientRect();
@@ -539,12 +548,34 @@ export function StudioWorkspace({
     }
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+  const commitTextDraft = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!textDraft || !textDraft.value.trim()) {
+      setTextDraft(null);
+      return;
+    }
+    const lc = getOrCreateLayerCanvas(activeLayerId);
+    const lctx = lc.getContext('2d');
+    if (!lctx) return;
 
-    if (e.pointerType === 'pen') setInputMethod('stylus');
-    else if (e.pointerType === 'touch') setInputMethod('touch');
-    else setInputMethod('mouse');
+    pushHistory(activeLayerId);
+    lctx.save();
+    lctx.fillStyle = brushColor;
+    lctx.font = `800 ${textDraft.fontSize}px sans-serif`;
+    lctx.textBaseline = 'middle';
+    lctx.fillText(textDraft.value.trim(), textDraft.x, textDraft.y);
+    lctx.restore();
+    compositeLayers();
+    setTextDraft(null);
+    showToast('Teks ditambahkan');
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activeSheet !== 'none') {
+      setActiveSheet('none');
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId);
 
     if (activeTool === 'pan') {
       panStartRef.current = {
@@ -564,19 +595,13 @@ export function StudioWorkspace({
     const lctx = lc.getContext('2d');
     if (!lctx) return;
 
-    if (activeTool === 'eyedropper') {
-      const display = displayCanvasRef.current;
-      const dctx = display?.getContext('2d');
-      if (dctx) {
-        const px = Math.max(0, Math.min(CANVAS_W - 1, Math.floor(pt.x)));
-        const py = Math.max(0, Math.min(CANVAS_H - 1, Math.floor(pt.y)));
-        const pixel = dctx.getImageData(px, py, 1, 1).data;
-        const hex = `#${[pixel[0], pixel[1], pixel[2]]
-          .map((v) => v.toString(16).padStart(2, '0'))
-          .join('')}`;
-        setBrushColor(hex);
-        setAiFeedback(`Warna diambil: ${hex}`);
-      }
+    if (activeTool === 'text') {
+      setTextDraft({
+        x: pt.x,
+        y: pt.y,
+        value: '',
+        fontSize: Math.max(28, brushSize * 4),
+      });
       return;
     }
 
@@ -586,21 +611,7 @@ export function StudioWorkspace({
       smartFloodFill(img, pt.x, pt.y, brushColor, 36, 2);
       lctx.putImageData(img, 0, 0);
       compositeLayers();
-      setAiFeedback('Smart Flood Fill diterapkan');
-      return;
-    }
-
-    if (activeTool === 'text') {
-      const textVal = window.prompt('Masukkan teks tipografi:');
-      if (textVal) {
-        pushHistory(activeLayerId);
-        lctx.save();
-        lctx.fillStyle = brushColor;
-        lctx.font = `700 ${Math.max(20, brushSize * 4)}px sans-serif`;
-        lctx.fillText(textVal, pt.x, pt.y);
-        lctx.restore();
-        compositeLayers();
-      }
+      showToast('Smart Fill diterapkan');
       return;
     }
 
@@ -700,13 +711,7 @@ export function StudioWorkspace({
         compositeLayers();
 
         if (result.detectedShape !== 'freehand') {
-          setAiFeedback(
-            `AI merapikan bentuk: ${result.detectedShape.toUpperCase()} (${Math.round(
-              result.confidence * 100
-            )}%)`
-          );
-        } else {
-          setAiFeedback('AI menghaluskan garis otomatis');
+          showToast(`AI: ${result.detectedShape.toUpperCase()}`);
         }
       }
     }
@@ -718,7 +723,6 @@ export function StudioWorkspace({
 
   const handleHandFrame = useCallback(
     (frame: HandTrackingFrame) => {
-      setInputMethod('hand_cam');
       if (frame.gesture === 'palm_undo') {
         if (handDrawingRef.current) {
           handDrawingRef.current = false;
@@ -731,7 +735,7 @@ export function StudioWorkspace({
       if (frame.gesture === 'pinch_zoom') {
         handDrawingRef.current = false;
         if (Math.abs(frame.pinchScaleDelta) > 0.01) {
-          setZoom((z) => Math.max(0.4, Math.min(2.5, z + frame.pinchScaleDelta)));
+          setZoom((z) => Math.max(0.5, Math.min(2.2, z + frame.pinchScaleDelta)));
         }
         return;
       }
@@ -767,154 +771,20 @@ export function StudioWorkspace({
     [activeLayerId, getOrCreateLayerCanvas, pushHistory, compositeLayers, handleUndo]
   );
 
-  const handleQuickAction = (action: string) => {
-    if (action.startsWith('overlay:')) {
-      setOverlayMode(action.replace('overlay:', '') as GridOverlayMode);
-      return;
-    }
-    if (action.startsWith('harmony:')) {
-      setHarmonyScheme(action.replace('harmony:', '') as HarmonyScheme);
-      setAiFeedback('Palet harmoni warna AI diperbarui');
-      return;
-    }
-    if (action === 'modal:paperscan') {
-      setShowPaperScan(true);
-      return;
-    }
-    if (action === 'modal:3d_voxel') {
-      setShow3DModal(true);
-      return;
-    }
-
+  const handleApplyPaperScan = (lineArtCanvas: HTMLCanvasElement) => {
     const lc = getOrCreateLayerCanvas(activeLayerId);
     const lctx = lc.getContext('2d');
     if (!lctx) return;
     pushHistory(activeLayerId);
-
-    if (action === 'ai:autoshade') {
-      const img = lctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
-      applyAutoShading(img, 45, 0.35);
-      lctx.putImageData(img, 0, 0);
-      compositeLayers();
-      setAiFeedback('Auto-Shading AI arah cahaya 45° diterapkan');
-      return;
-    }
-
-    if (action === 'ai:seamless') {
-      const snap = document.createElement('canvas');
-      snap.width = CANVAS_W;
-      snap.height = CANVAS_H;
-      snap.getContext('2d')?.drawImage(lc, 0, 0);
-      lctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-      const hw = CANVAS_W / 2;
-      const hh = CANVAS_H / 2;
-      lctx.drawImage(snap, 0, 0, hw, hh);
-      lctx.drawImage(snap, hw, 0, hw, hh);
-      lctx.drawImage(snap, 0, hh, hw, hh);
-      lctx.drawImage(snap, hw, hh, hw, hh);
-      compositeLayers();
-      setAiFeedback('Seamless Texture 2x2 dibuat');
-      return;
-    }
-
-    if (action === 'stamp:comic_4' || action === 'stamp:comic_6') {
-      const rows = action === 'stamp:comic_4' ? 2 : 3;
-      const cols = 2;
-      const pad = 36;
-      const gap = 18;
-      const cw = (CANVAS_W - pad * 2 - gap * (cols - 1)) / cols;
-      const ch = (CANVAS_H - pad * 2 - gap * (rows - 1)) / rows;
-      lctx.save();
-      lctx.strokeStyle = '#111827';
-      lctx.lineWidth = 4;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          lctx.strokeRect(pad + c * (cw + gap), pad + r * (ch + gap), cw, ch);
-        }
-      }
-      lctx.restore();
-      compositeLayers();
-      return;
-    }
-
-    if (action === 'stamp:bubble') {
-      lctx.save();
-      lctx.fillStyle = '#ffffff';
-      lctx.strokeStyle = '#111827';
-      lctx.lineWidth = 3.5;
-      lctx.beginPath();
-      lctx.ellipse(640, 260, 150, 82, 0, 0, Math.PI * 2);
-      lctx.fill();
-      lctx.stroke();
-      lctx.beginPath();
-      lctx.moveTo(590, 332);
-      lctx.lineTo(545, 395);
-      lctx.lineTo(635, 340);
-      lctx.closePath();
-      lctx.fill();
-      lctx.stroke();
-      lctx.restore();
-      compositeLayers();
-      return;
-    }
-
-    if (action === 'stamp:badge') {
-      lctx.save();
-      lctx.strokeStyle = brushColor;
-      lctx.lineWidth = 6;
-      lctx.beginPath();
-      lctx.roundRect(440, 220, 400, 360, 36);
-      lctx.stroke();
-      lctx.restore();
-      compositeLayers();
-      return;
-    }
-
-    if (action === 'stamp:wood' || action === 'stamp:marble' || action === 'stamp:plaid') {
-      lctx.save();
-      if (action === 'stamp:wood') {
-        lctx.fillStyle = '#92400e';
-        lctx.fillRect(340, 200, 600, 400);
-        lctx.strokeStyle = 'rgba(69, 26, 3, 0.45)';
-        lctx.lineWidth = 4;
-        for (let y = 215; y < 600; y += 22) {
-          lctx.beginPath();
-          lctx.moveTo(340, y);
-          lctx.bezierCurveTo(520, y - 12, 740, y + 12, 940, y);
-          lctx.stroke();
-        }
-      } else if (action === 'stamp:marble') {
-        lctx.fillStyle = '#f1f5f9';
-        lctx.fillRect(340, 200, 600, 400);
-        lctx.strokeStyle = 'rgba(100, 116, 139, 0.4)';
-        lctx.lineWidth = 2.5;
-        for (let i = 0; i < 8; i++) {
-          lctx.beginPath();
-          lctx.moveTo(340, 220 + i * 45);
-          lctx.quadraticCurveTo(640, 260 + i * 35, 940, 210 + i * 45);
-          lctx.stroke();
-        }
-      } else {
-        lctx.fillStyle = 'rgba(236, 72, 153, 0.22)';
-        lctx.fillRect(380, 200, 520, 400);
-        lctx.strokeStyle = 'rgba(190, 24, 93, 0.45)';
-        lctx.lineWidth = 3;
-        for (let x = 400; x < 900; x += 40) {
-          lctx.beginPath();
-          lctx.moveTo(x, 200);
-          lctx.lineTo(x, 600);
-          lctx.stroke();
-        }
-        for (let y = 220; y < 600; y += 40) {
-          lctx.beginPath();
-          lctx.moveTo(380, y);
-          lctx.lineTo(900, y);
-          lctx.stroke();
-        }
-      }
-      lctx.restore();
-      compositeLayers();
-    }
+    const scale = Math.min(
+      (CANVAS_W * 0.85) / lineArtCanvas.width,
+      (CANVAS_H * 0.85) / lineArtCanvas.height
+    );
+    const dw = lineArtCanvas.width * scale;
+    const dh = lineArtCanvas.height * scale;
+    lctx.drawImage(lineArtCanvas, (CANVAS_W - dw) / 2, (CANVAS_H - dh) / 2, dw, dh);
+    compositeLayers();
+    showToast('Sketsa kertas masuk ke kanvas');
   };
 
   const handleAddLayer = () => {
@@ -941,528 +811,662 @@ export function StudioWorkspace({
     }
   };
 
-  const handleApplyPaperScan = (lineArtCanvas: HTMLCanvasElement) => {
-    const lc = getOrCreateLayerCanvas(activeLayerId);
-    const lctx = lc.getContext('2d');
-    if (!lctx) return;
-    pushHistory(activeLayerId);
-    const scale = Math.min(
-      (CANVAS_W * 0.85) / lineArtCanvas.width,
-      (CANVAS_H * 0.85) / lineArtCanvas.height
-    );
-    const dw = lineArtCanvas.width * scale;
-    const dh = lineArtCanvas.height * scale;
-    lctx.drawImage(lineArtCanvas, (CANVAS_W - dw) / 2, (CANVAS_H - dh) / 2, dw, dh);
-    compositeLayers();
-    setInputMethod('paper_scan');
-    setAiFeedback('Sketsa kertas bersih dimasukkan ke layer');
-  };
-
-  const toolItems: { id: ToolType; label: string; icon: React.ReactNode }[] = [
-    { id: 'brush', label: 'Kuas', icon: <Brush className="h-4 w-4" /> },
-    { id: 'pen', label: 'Inking Pen', icon: <PenTool className="h-4 w-4" /> },
-    { id: 'eraser', label: 'Penghapus', icon: <Eraser className="h-4 w-4" /> },
-    { id: 'line', label: 'Garis', icon: <Minus className="h-4 w-4" /> },
-    { id: 'rect', label: 'Kotak', icon: <Square className="h-4 w-4" /> },
-    { id: 'circle', label: 'Lingkaran', icon: <Circle className="h-4 w-4" /> },
-    { id: 'triangle', label: 'Segitiga', icon: <Triangle className="h-4 w-4" /> },
-    { id: 'fill', label: 'Smart Fill', icon: <PaintBucket className="h-4 w-4" /> },
-    { id: 'text', label: 'Teks', icon: <Type className="h-4 w-4" /> },
-    { id: 'eyedropper', label: 'Pipet', icon: <Pipette className="h-4 w-4" /> },
-    { id: 'pan', label: 'Geser', icon: <Hand className="h-4 w-4" /> },
-  ];
+  const isShapeTool =
+    activeTool === 'line' ||
+    activeTool === 'rect' ||
+    activeTool === 'circle' ||
+    activeTool === 'triangle';
 
   return (
-    <div className="vektra-studio-root flex flex-col bg-slate-950 text-slate-100">
-      <header className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-2.5 py-2 sm:px-3">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+    <div className="vektra-studio-root flex flex-col bg-[#1D4ED8] text-[#141619]">
+      <header className="flex items-center justify-between gap-2 px-3 pt-3 pb-2 sm:px-5">
+        <div className="flex items-center gap-2.5">
           <Link
             href="/"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:px-2.5"
+            aria-label="Kembali ke Beranda"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#141619] shadow-md transition hover:scale-105 active:scale-95"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Galeri</span>
+            <ChevronLeft className="h-5 w-5" />
           </Link>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            aria-label="Judul proyek"
-            className="w-28 truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs font-semibold text-white hover:border-slate-700 focus:border-sky-500 focus:bg-slate-950 focus:outline-none sm:w-52 sm:px-2 sm:text-sm"
-          />
-          <span className="hidden rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300 lg:inline-block">
-            Input: {inputMethod}
-          </span>
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSheet((s) => (s === 'fields' ? 'none' : 'fields'))
+            }
+            className="rounded-full px-2 py-1 text-left text-base font-black tracking-tight text-white transition hover:bg-white/15 sm:text-lg"
+          >
+            {fieldDef.shortLabel}
+          </button>
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto sm:gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleUndo}
-            title="Undo"
-            className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+            aria-label="Undo"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#141619] shadow-md transition hover:scale-105 active:scale-95"
           >
-            <Undo2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            <Undo2 className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={handleRedo}
-            title="Redo"
-            className="shrink-0 rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-200 hover:bg-slate-700"
+            aria-label="Redo"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#141619] shadow-md transition hover:scale-105 active:scale-95"
           >
-            <Redo2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            <Redo2 className="h-4 w-4" />
           </button>
-
           <button
             type="button"
-            onClick={() => setHandTrackingActive((v) => !v)}
-            title="On-Cam Hand Tracking"
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition sm:px-2.5 ${
-              handTrackingActive
-                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-            }`}
+            onClick={() =>
+              setActiveSheet((s) => (s === 'menu' ? 'none' : 'menu'))
+            }
+            aria-label="Menu Studio"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#141619] shadow-md transition hover:scale-105 active:scale-95"
           >
-            <Camera className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">On-Cam</span>
+            <MoreHorizontal className="h-5 w-5" />
           </button>
-
-          <button
-            type="button"
-            onClick={() => setShowPaperScan(true)}
-            title="Scan Sketsa Kertas"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:px-2.5"
-          >
-            <ScanLine className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="hidden md:inline">Scan Kertas</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShow3DModal(true)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/20 px-2 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 sm:gap-1.5 sm:px-2.5"
-          >
-            <Box className="h-3.5 w-3.5" />
-            <span>3D</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCloudSave}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 sm:gap-1.5 sm:px-2.5"
-          >
-            {saveState === 'saved' ? (
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-            ) : (
-              <Cloud className="h-3.5 w-3.5 text-sky-400" />
-            )}
-            <span className="hidden sm:inline">
-              {saveState === 'saving'
-                ? 'Menyimpan...'
-                : saveState === 'saved'
-                ? 'Tersimpan'
-                : saveState === 'local'
-                ? 'Lokal'
-                : 'Simpan'}
-            </span>
-          </button>
-
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowExportMenu((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 sm:gap-1.5 sm:px-3"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ekspor</span>
-            </button>
-
-            {showExportMenu && (
-              <div className="absolute right-0 z-50 mt-1.5 w-44 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-xl">
-                {[
-                  {
-                    label: 'PNG (Transparan/HD)',
-                    fn: () =>
-                      displayCanvasRef.current &&
-                      exportCanvasAsPNG(displayCanvasRef.current, title),
-                  },
-                  {
-                    label: 'JPG (Kompresi)',
-                    fn: () =>
-                      displayCanvasRef.current &&
-                      exportCanvasAsJPG(displayCanvasRef.current, title),
-                  },
-                  {
-                    label: 'SVG (Vektor)',
-                    fn: () =>
-                      displayCanvasRef.current &&
-                      exportCanvasAsSVG(displayCanvasRef.current, title),
-                  },
-                  {
-                    label: 'PDF (Dokumen)',
-                    fn: () =>
-                      displayCanvasRef.current &&
-                      exportCanvasAsPDF(displayCanvasRef.current, title),
-                  },
-                  {
-                    label: '3D Model (.GLB)',
-                    fn: () =>
-                      displayCanvasRef.current &&
-                      exportCanvasAs3D(
-                        displayCanvasRef.current,
-                        title,
-                        'glb',
-                        fieldDef.defaultMeshMode
-                      ),
-                  },
-                  {
-                    label: '3D Model (.OBJ)',
-                    fn: () =>
-                      displayCanvasRef.current &&
-                      exportCanvasAs3D(
-                        displayCanvasRef.current,
-                        title,
-                        'obj',
-                        fieldDef.defaultMeshMode
-                      ),
-                  },
-                ].map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() => {
-                      opt.fn();
-                      setShowExportMenu(false);
-                    }}
-                    className="block w-full rounded-lg px-3 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="hidden sm:block">
-            <PwaInstallButton />
-          </div>
         </div>
       </header>
 
-      <nav
-        aria-label="Pilih Bidang Kreatif"
-        className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800 bg-slate-900/60 px-3 py-1.5"
-      >
-        {FIELD_DEFINITIONS.map((field) => {
-          const active = field.id === activeField;
-          return (
-            <button
-              key={field.id}
-              type="button"
-              onClick={() => handleFieldSwitch(field.id)}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                active
-                  ? 'bg-slate-800 text-white ring-1 ring-sky-400/60'
-                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
-              }`}
-            >
-              {field.label}
-            </button>
-          );
-        })}
-      </nav>
+      <main className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-24 sm:px-5">
+        <div
+          className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[28px] bg-white shadow-xl"
+          style={{
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: 'center center',
+          }}
+        >
+          <canvas
+            ref={displayCanvasRef}
+            width={CANVAS_W}
+            height={CANVAS_H}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="vektra-draw-canvas h-full w-full object-contain"
+          />
+          <canvas
+            ref={guideCanvasRef}
+            width={CANVAS_W}
+            height={CANVAS_H}
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+          />
+        </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-slate-800 bg-slate-900/80 py-2 sm:w-52 sm:items-stretch sm:gap-1.5 sm:px-3 sm:py-3">
-          <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:block">
-            Alat {fieldDef.shortLabel}
+        {toastMsg && (
+          <div className="animate-pop-in pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-[#141619] px-4 py-1.5 text-xs font-bold text-white shadow-lg">
+            {toastMsg}
           </div>
-          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            {toolItems.map((tool) => {
-              const isRec = fieldDef.recommendedTools.includes(tool.id);
-              const isSelected = activeTool === tool.id;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => setActiveTool(tool.id)}
-                  title={tool.label}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs transition sm:justify-start ${
-                    isSelected
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : isRec
-                      ? 'bg-slate-800/90 text-slate-100 hover:bg-slate-700'
-                      : 'text-slate-400 hover:bg-slate-800/50'
-                  }`}
-                >
-                  {tool.icon}
-                  <span className="hidden truncate sm:inline">{tool.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        )}
 
-          <div className="hidden space-y-2 border-t border-slate-800 pt-3 sm:block">
-            <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Ukuran Kuas</span>
-              <span>{brushSize}px</span>
+        {textDraft && (
+          <form
+            onSubmit={commitTextDraft}
+            className="vektra-card-lg animate-sheet-up absolute top-1/2 left-1/2 z-40 w-[min(90vw,340px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl bg-white p-4"
+          >
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="text-sm font-black text-[#141619]">
+                Tulis Teks di Kanvas
+              </span>
+              <button
+                type="button"
+                onClick={() => setTextDraft(null)}
+                aria-label="Batal teks"
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-[#141619]"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
             <input
-              type="range"
-              min={1}
-              max={48}
-              value={brushSize}
-              onChange={(e) => setBrushSize(parseInt(e.target.value, 10))}
-              className="w-full"
+              type="text"
+              autoFocus
+              placeholder="Ketik teks di sini..."
+              value={textDraft.value}
+              onChange={(e) =>
+                setTextDraft((d) => (d ? { ...d, value: e.target.value } : null))
+              }
+              className="w-full rounded-xl border-2 border-[#141619] bg-[#FAF7F0] px-3 py-2.5 text-sm font-bold text-[#141619] focus:outline-none"
             />
-
-            <label className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2 text-xs">
-              <span className="flex items-center gap-1.5 text-sky-300">
-                <Wand2 className="h-3.5 w-3.5" />
-                <span>AI Perapi Garis</span>
-              </span>
-              <input
-                type="checkbox"
-                checked={aiCorrectionEnabled}
-                onChange={(e) => setAiCorrectionEnabled(e.target.checked)}
-              />
-            </label>
-          </div>
-
-          <div className="hidden space-y-1.5 border-t border-slate-800 pt-3 sm:block">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Preset {fieldDef.shortLabel}
-            </div>
-            {fieldDef.quickPresets.map((preset) => (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <label className="flex flex-1 items-center gap-2 text-xs font-bold text-slate-600">
+                <span>Ukuran</span>
+                <input
+                  type="range"
+                  min={20}
+                  max={120}
+                  value={textDraft.fontSize}
+                  onChange={(e) =>
+                    setTextDraft((d) =>
+                      d ? { ...d, fontSize: parseInt(e.target.value, 10) } : null
+                    )
+                  }
+                  className="w-full"
+                />
+              </label>
               <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleQuickAction(preset.action)}
-                className="flex w-full items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-left text-xs text-slate-200 hover:border-sky-500/50 hover:bg-slate-800"
+                type="submit"
+                className="vektra-card rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-extrabold text-white"
               >
-                <Sparkles className="h-3 w-3 shrink-0 text-amber-400" />
-                <span className="truncate">{preset.label}</span>
+                Tempel
               </button>
-            ))}
-          </div>
-        </aside>
+            </div>
+          </form>
+        )}
 
-        <main className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#070a12]">
-          <div
-            className="relative shadow-2xl"
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              transformOrigin: 'center center',
-            }}
-          >
-            <canvas
-              ref={displayCanvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              className="vektra-draw-canvas max-h-[76dvh] max-w-[82vw] rounded-lg border border-slate-700/80 bg-white shadow-2xl"
-            />
-            <canvas
-              ref={guideCanvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
-              className="pointer-events-none absolute inset-0 h-full w-full rounded-lg"
-            />
+        {activeSheet === 'shapes' && (
+          <div className="animate-sheet-up absolute right-3 bottom-24 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl">
+            <h2 className="mb-3 text-sm font-black text-[#141619]">Bentuk</h2>
+            <div className="grid grid-cols-4 gap-2.5">
+              {[
+                {
+                  id: 'line' as const,
+                  label: 'Garis',
+                  bg: '#93C5FD',
+                  icon: <Minus className="h-5 w-5 -rotate-45" />,
+                },
+                {
+                  id: 'rect' as const,
+                  label: 'Kotak',
+                  bg: '#FDE047',
+                  icon: <Square className="h-5 w-5" />,
+                },
+                {
+                  id: 'circle' as const,
+                  label: 'Bulat',
+                  bg: '#F9A8D4',
+                  icon: <Circle className="h-5 w-5" />,
+                },
+                {
+                  id: 'triangle' as const,
+                  label: 'Segitiga',
+                  bg: '#86EFAC',
+                  icon: <Triangle className="h-5 w-5" />,
+                },
+              ].map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTool(s.id);
+                    setActiveSheet('none');
+                  }}
+                  style={{ backgroundColor: s.bg }}
+                  className={`vektra-card flex flex-col items-center justify-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619] ${
+                    activeTool === s.id ? 'ring-2 ring-[#1D4ED8] ring-offset-2' : ''
+                  }`}
+                >
+                  {s.icon}
+                  <span>{s.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
+        )}
 
-          <div className="absolute bottom-3 left-3 hidden items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur sm:flex">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>{aiFeedback}</span>
+        {activeSheet === 'menu' && (
+          <div className="animate-sheet-up absolute right-3 bottom-24 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#141619]">Menu</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('none')}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  handleCloudSave();
+                  setActiveSheet('none');
+                }}
+                style={{ backgroundColor: '#93C5FD' }}
+                className="vektra-card flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619]"
+              >
+                <Save className="h-5 w-5" />
+                <span>{saveState === 'saving' ? 'Menyimpan' : 'Simpan'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveSheet('export')}
+                style={{ backgroundColor: '#FDE047' }}
+                className="vektra-card flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619]"
+              >
+                <Download className="h-5 w-5" />
+                <span>Ekspor</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSheet('none');
+                  setShow3DModal(true);
+                }}
+                style={{ backgroundColor: '#C4B5FD' }}
+                className="vektra-card flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619]"
+              >
+                <Box className="h-5 w-5" />
+                <span>Lihat 3D</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSheet('none');
+                  setShowPaperScan(true);
+                }}
+                style={{ backgroundColor: '#86EFAC' }}
+                className="vektra-card flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619]"
+              >
+                <ScanLine className="h-5 w-5" />
+                <span>Scan kertas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSheet('none');
+                  setHandTrackingActive((v) => !v);
+                }}
+                style={{ backgroundColor: '#FDBA74' }}
+                className="vektra-card flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619]"
+              >
+                <Camera className="h-5 w-5" />
+                <span>Kamera</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveSheet('layers')}
+                style={{ backgroundColor: '#F9A8D4' }}
+                className="vektra-card flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-extrabold text-[#141619]"
+              >
+                <Layers className="h-5 w-5" />
+                <span>Layer</span>
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool('fill');
+                  setActiveSheet('none');
+                  showToast('Mode Smart Fill');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#141619]"
+              >
+                <PaintBucket className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                <span>Smart Fill</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool('pan');
+                  setActiveSheet('none');
+                  showToast('Mode Geser Kanvas');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#141619]"
+              >
+                <Hand className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                <span>Geser</span>
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#141619]">
+                <Wand2 className="h-3.5 w-3.5 text-violet-600" />
+                <span>AI Garis</span>
+                <input
+                  type="checkbox"
+                  checked={aiCorrectionEnabled}
+                  onChange={(e) => setAiCorrectionEnabled(e.target.checked)}
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const lc = getOrCreateLayerCanvas(activeLayerId);
+                  const lctx = lc.getContext('2d');
+                  if (!lctx) return;
+                  pushHistory(activeLayerId);
+                  const img = lctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
+                  applyAutoShading(img, 45, 0.35);
+                  lctx.putImageData(img, 0, 0);
+                  compositeLayers();
+                  setActiveSheet('none');
+                  showToast('Auto-Shading AI diterapkan');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-[#141619]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                <span>Auto-Shade</span>
+              </button>
+            </div>
           </div>
+        )}
 
-          <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/90 p-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.4, z - 0.15))}
-              className="rounded px-2 py-1 hover:bg-slate-800"
-            >
-              -
-            </button>
-            <span className="min-w-12 text-center text-[11px]">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(2.5, z + 0.15))}
-              className="rounded px-2 py-1 hover:bg-slate-800"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              className="rounded px-2 py-1 text-[11px] text-sky-300 hover:bg-slate-800"
-            >
-              Reset
-            </button>
+        {activeSheet === 'export' && (
+          <div className="animate-sheet-up absolute right-3 bottom-24 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#141619]">Ekspor Karya</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('menu')}
+                className="text-xs font-bold text-[#1D4ED8]"
+              >
+                Kembali
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                {
+                  label: 'PNG',
+                  fn: () =>
+                    displayCanvasRef.current &&
+                    exportCanvasAsPNG(displayCanvasRef.current, title),
+                },
+                {
+                  label: 'JPG',
+                  fn: () =>
+                    displayCanvasRef.current &&
+                    exportCanvasAsJPG(displayCanvasRef.current, title),
+                },
+                {
+                  label: 'SVG',
+                  fn: () =>
+                    displayCanvasRef.current &&
+                    exportCanvasAsSVG(displayCanvasRef.current, title),
+                },
+                {
+                  label: 'PDF',
+                  fn: () =>
+                    displayCanvasRef.current &&
+                    exportCanvasAsPDF(displayCanvasRef.current, title),
+                },
+                {
+                  label: '3D .GLB',
+                  fn: () =>
+                    displayCanvasRef.current &&
+                    exportCanvasAs3D(
+                      displayCanvasRef.current,
+                      title,
+                      'glb',
+                      fieldDef.defaultMeshMode
+                    ),
+                },
+                {
+                  label: '3D .OBJ',
+                  fn: () =>
+                    displayCanvasRef.current &&
+                    exportCanvasAs3D(
+                      displayCanvasRef.current,
+                      title,
+                      'obj',
+                      fieldDef.defaultMeshMode
+                    ),
+                },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    item.fn();
+                    setActiveSheet('none');
+                  }}
+                  className="vektra-card rounded-2xl bg-[#FAF7F0] py-3 text-xs font-extrabold text-[#141619]"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </main>
+        )}
 
-        <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto border-l border-slate-800 bg-slate-900/80 p-3 lg:flex">
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-200">
-                Warna &amp; Palet AI
-              </span>
+        {activeSheet === 'layers' && (
+          <div className="animate-sheet-up absolute right-3 bottom-24 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#141619]">
+                Manajemen Layer
+              </h2>
+              <button
+                type="button"
+                onClick={handleAddLayer}
+                className="inline-flex items-center gap-1 rounded-full bg-[#1D4ED8] px-3 py-1 text-xs font-bold text-white"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Tambah</span>
+              </button>
+            </div>
+            <div className="max-h-48 space-y-2 overflow-y-auto">
+              {layers.map((layer) => (
+                <div
+                  key={layer.id}
+                  onClick={() => setActiveLayerId(layer.id)}
+                  className={`flex cursor-pointer items-center justify-between rounded-2xl border-2 px-3 py-2 text-xs font-bold ${
+                    layer.id === activeLayerId
+                      ? 'border-[#1D4ED8] bg-blue-50'
+                      : 'border-slate-200 bg-slate-50'
+                  }`}
+                >
+                  <span>{layer.name}</span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setLayers((prev) =>
+                          prev.map((l) =>
+                            l.id === layer.id ? { ...l, visible: !l.visible } : l
+                          )
+                        );
+                      }}
+                      className="rounded p-1 hover:bg-white"
+                    >
+                      {layer.visible ? (
+                        <Eye className="h-4 w-4" />
+                      ) : (
+                        <EyeOff className="h-4 w-4 text-slate-400" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteLayer(layer.id);
+                      }}
+                      className="rounded p-1 text-rose-500 hover:bg-white"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeSheet === 'fields' && (
+          <div className="animate-sheet-up absolute top-2 right-3 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#141619]">
+                Ganti Bidang (Kanvas Tetap Aman)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('none')}
+                className="rounded-full p-1 text-slate-400"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {FIELD_DEFINITIONS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleFieldSwitch(f.id)}
+                  className={`rounded-full border-2 px-3 py-1.5 text-xs font-extrabold transition ${
+                    f.id === activeField
+                      ? 'border-[#141619] bg-[#FDE047] text-[#141619]'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#141619]'
+                  }`}
+                >
+                  {f.shortLabel}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 border-t border-slate-100 pt-2.5">
+              <label className="mb-1 block text-xs font-bold text-slate-600">
+                Panduan Grid
+              </label>
+              <select
+                value={overlayMode}
+                onChange={(e) => setOverlayMode(e.target.value as GridOverlayMode)}
+                className="w-full rounded-xl border-2 border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-[#141619]"
+              >
+                <option value="none">Tanpa Grid</option>
+                <option value="rule_thirds">Rule of Thirds (Grafis)</option>
+                <option value="comic_4panel">4 Panel Komik</option>
+                <option value="comic_6panel">6 Panel Komik</option>
+                <option value="perspective_1pt">Perspektif 1 Titik</option>
+                <option value="perspective_2pt">Perspektif 2 Titik</option>
+                <option value="perspective_3pt">Perspektif 3 Titik</option>
+                <option value="interior_plan">Denah Interior</option>
+                <option value="pixel_32">Pixel / Sprite Grid</option>
+                <option value="fashion_croquis">Fashion Croquis</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {activeSheet === 'color' && (
+          <div className="animate-sheet-up absolute right-3 bottom-24 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#141619]">
+                Warna &amp; Ukuran Kuas
+              </h2>
               <input
                 type="color"
                 value={brushColor}
                 onChange={(e) => setBrushColor(e.target.value)}
-                aria-label="Pilih warna utama"
-                className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
+                aria-label="Pilih warna"
+                className="h-8 w-12 cursor-pointer rounded-lg border-2 border-[#141619]"
               />
             </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {fieldDef.palette.map((hex) => (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {[...fieldDef.palette, ...harmonyColors].slice(0, 10).map((hex, i) => (
                 <button
-                  key={hex}
+                  key={`${hex}-${i}`}
                   type="button"
                   onClick={() => setBrushColor(hex)}
                   style={{ backgroundColor: hex }}
-                  aria-label={`Pilih warna ${hex}`}
-                  className={`h-6 w-6 rounded-md border ${
-                    brushColor === hex
-                      ? 'border-white ring-2 ring-sky-400'
-                      : 'border-slate-700'
+                  className={`h-8 w-8 rounded-full border-2 ${
+                    brushColor.toLowerCase() === hex.toLowerCase()
+                      ? 'border-[#141619] ring-2 ring-[#1D4ED8]'
+                      : 'border-slate-300'
                   }`}
                 />
               ))}
             </div>
-
-            <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-              <div className="flex items-center justify-between text-[11px] text-slate-300">
-                <span>Harmoni AI</span>
-                <select
-                  value={harmonyScheme}
-                  onChange={(e) => setHarmonyScheme(e.target.value as HarmonyScheme)}
-                  className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px]"
-                >
-                  <option value="triadic">Triadic</option>
-                  <option value="complementary">Complementary</option>
-                  <option value="analogous">Analogous</option>
-                  <option value="split_complementary">Split</option>
-                  <option value="monochromatic">Mono</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {harmonyColors.map((hex, i) => (
-                  <button
-                    key={`${hex}-${i}`}
-                    type="button"
-                    onClick={() => setBrushColor(hex)}
-                    style={{ backgroundColor: hex }}
-                    title={hex}
-                    className="h-6 rounded border border-slate-700"
-                  />
-                ))}
-              </div>
+            <div className="flex items-center gap-3 text-xs font-bold text-[#141619]">
+              <span>Ukuran</span>
+              <input
+                type="range"
+                min={1}
+                max={48}
+                value={brushSize}
+                onChange={(e) => setBrushSize(parseInt(e.target.value, 10))}
+                className="flex-1"
+              />
+              <span>{brushSize}px</span>
             </div>
-          </section>
+          </div>
+        )}
+      </main>
 
-          <section className="space-y-2 border-t border-slate-800 pt-3">
-            <label className="block text-xs font-semibold text-slate-200">
-              Panduan Grid Kanvas
-            </label>
-            <select
-              value={overlayMode}
-              onChange={(e) => setOverlayMode(e.target.value as GridOverlayMode)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
-            >
-              <option value="none">Tanpa Grid</option>
-              <option value="rule_thirds">Rule of Thirds (Grafis)</option>
-              <option value="comic_4panel">4 Panel Komik</option>
-              <option value="comic_6panel">6 Panel Komik</option>
-              <option value="perspective_1pt">Perspektif 1 Titik Hilang</option>
-              <option value="perspective_2pt">Perspektif 2 Titik Hilang</option>
-              <option value="perspective_3pt">Perspektif 3 Titik Hilang</option>
-              <option value="interior_plan">Denah Interior</option>
-              <option value="pixel_32">Pixel / Sprite Grid</option>
-              <option value="fashion_croquis">Fashion Croquis</option>
-            </select>
-          </section>
+      <div className="fixed right-0 bottom-4 left-0 z-30 flex justify-center px-3">
+        <div className="flex w-full max-w-md items-center justify-between gap-1 rounded-full bg-[#FDE047] p-1.5 shadow-xl">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTool('brush');
+              setActiveSheet('none');
+            }}
+            className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-extrabold transition ${
+              activeTool === 'brush'
+                ? 'bg-[#1D4ED8] text-white shadow'
+                : 'text-[#141619] hover:bg-black/5'
+            }`}
+          >
+            <Brush className="h-4 w-4" />
+            <span>Kuas</span>
+          </button>
 
-          <section className="flex flex-1 flex-col space-y-2 border-t border-slate-800 pt-3">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <Layers className="h-3.5 w-3.5 text-sky-400" />
-                <span>Manajemen Layer</span>
-              </span>
-              <button
-                type="button"
-                onClick={handleAddLayer}
-                aria-label="Tambah Layer"
-                className="rounded-md bg-slate-800 p-1 text-slate-200 hover:bg-slate-700"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSheet((s) => (s === 'shapes' ? 'none' : 'shapes'))
+            }
+            className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-extrabold transition ${
+              isShapeTool || activeSheet === 'shapes'
+                ? 'bg-[#1D4ED8] text-white shadow'
+                : 'text-[#141619] hover:bg-black/5'
+            }`}
+          >
+            <Shapes className="h-4 w-4" />
+            <span>Bentuk</span>
+          </button>
 
-            <div className="space-y-1.5">
-              {layers.map((layer) => {
-                const isCurrent = layer.id === activeLayerId;
-                return (
-                  <div
-                    key={layer.id}
-                    onClick={() => setActiveLayerId(layer.id)}
-                    className={`cursor-pointer rounded-lg border p-2 text-xs transition ${
-                      isCurrent
-                        ? 'border-sky-500/70 bg-sky-500/10'
-                        : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-slate-100">
-                        {layer.name}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setLayers((prev) =>
-                              prev.map((l) =>
-                                l.id === layer.id ? { ...l, visible: !l.visible } : l
-                              )
-                            );
-                          }}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-                        >
-                          {layer.visible ? (
-                            <Eye className="h-3.5 w-3.5" />
-                          ) : (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteLayer(layer.id);
-                          }}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </aside>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTool('text');
+              setActiveSheet('none');
+              showToast('Ketuk kanvas untuk menulis teks');
+            }}
+            className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-extrabold transition ${
+              activeTool === 'text'
+                ? 'bg-[#1D4ED8] text-white shadow'
+                : 'text-[#141619] hover:bg-black/5'
+            }`}
+          >
+            <Type className="h-4 w-4" />
+            <span>Teks</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTool('eraser');
+              setActiveSheet('none');
+            }}
+            className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-extrabold transition ${
+              activeTool === 'eraser'
+                ? 'bg-[#1D4ED8] text-white shadow'
+                : 'text-[#141619] hover:bg-black/5'
+            }`}
+          >
+            <Eraser className="h-4 w-4" />
+            <span>Hapus</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSheet((s) => (s === 'color' ? 'none' : 'color'))
+            }
+            aria-label="Pilih warna dan ukuran kuas"
+            style={{ backgroundColor: brushColor }}
+            className="mr-0.5 h-11 w-11 shrink-0 rounded-full border-[3px] border-white shadow-md transition hover:scale-105"
+          />
+        </div>
       </div>
 
       <ThreeViewerModal

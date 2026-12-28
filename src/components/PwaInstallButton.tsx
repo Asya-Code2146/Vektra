@@ -85,7 +85,7 @@ export function PwaInstallButton() {
         type="button"
         disabled
         aria-disabled="true"
-        className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 opacity-85 cursor-not-allowed"
+        className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#141619]/30 bg-emerald-100 px-3 py-1.5 text-xs font-extrabold text-emerald-800 opacity-85 cursor-not-allowed"
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
         <span>Sudah Diinstal</span>
@@ -114,7 +114,7 @@ export function PwaInstallButton() {
           ? 'Install Vektra sebagai aplikasi'
           : 'Buka di Chrome/Edge untuk menginstall PWA'
       }
-      className="inline-flex items-center gap-2 rounded-lg border border-sky-400/40 bg-sky-500/20 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
+      className="vektra-card inline-flex items-center gap-1.5 rounded-full bg-[#FDE047] px-3 py-1.5 text-xs font-extrabold text-[#141619] disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <Download className="h-3.5 w-3.5" />
       <span>Install Aplikasi</span>
