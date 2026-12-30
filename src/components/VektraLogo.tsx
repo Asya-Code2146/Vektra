@@ -1,6 +1,12 @@
+import { useId } from 'react';
 import type { CreativeField } from '@/types/studio';
 
 export function VektraLogoMark({ className = 'h-10 w-10' }: { className?: string }) {
+  const uid = useId().replace(/:/g, '');
+  const bgId = `vektraBg-${uid}`;
+  const vGradId = `vektraV-${uid}`;
+  const arrowGradId = `vektraArr-${uid}`;
+
   return (
     <svg
       viewBox="0 0 64 64"
@@ -9,31 +15,46 @@ export function VektraLogoMark({ className = 'h-10 w-10' }: { className?: string
       className={className}
       aria-hidden="true"
     >
-      <rect
-        x="4"
-        y="4"
-        width="56"
-        height="56"
-        rx="16"
-        fill="#1D4ED8"
-        stroke="#141619"
-        strokeWidth="3.5"
+      <defs>
+        <radialGradient id={bgId} cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stopColor="#334155" />
+          <stop offset="65%" stopColor="#1E293B" />
+          <stop offset="100%" stopColor="#090D16" />
+        </radialGradient>
+        <linearGradient id={vGradId} x1="14" y1="16" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="50%" stopColor="#6366F1" />
+          <stop offset="100%" stopColor="#A855F7" />
+        </linearGradient>
+        <linearGradient id={arrowGradId} x1="32" y1="12" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#22D3EE" />
+          <stop offset="100%" stopColor="#8B5CF6" />
+        </linearGradient>
+      </defs>
+
+      <circle
+        cx="32"
+        cy="32"
+        r="29"
+        fill={`url(#${bgId})`}
+        stroke="#38BDF8"
+        strokeOpacity="0.45"
+        strokeWidth="2"
       />
       <path
-        d="M17 18L32 47L47 18"
-        stroke="#FAF7F0"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M15 20L29.5 48.5H35.5L47.5 22L52 24.5L49 14L39 18L43 20.5L32.5 41.5L21 20H15Z"
+        fill={`url(#${vGradId})`}
       />
-      <circle
-        cx="47"
-        cy="18"
-        r="5"
-        fill="#FDE047"
-        stroke="#141619"
-        strokeWidth="2.5"
+      <path
+        d="M27.5 34L35.5 20.5L38 22L30 35.5Z"
+        fill="#38BDF8"
+        fillOpacity="0.9"
       />
+      <path
+        d="M41.5 43.5L46.5 32.5L49 34L44 45Z"
+        fill={`url(#${arrowGradId})`}
+      />
+      <polygon points="48.5,27 43.5,32.5 50.5,34.5" fill="#A855F7" />
     </svg>
   );
 }
@@ -98,22 +119,8 @@ export function ArtistMascot({ className = 'h-36 w-36' }: { className?: string }
         stroke="#141619"
         strokeWidth="3.5"
       />
-      <circle
-        cx="50"
-        cy="73"
-        r="6.5"
-        fill="#F1C29B"
-        stroke="#141619"
-        strokeWidth="3"
-      />
-      <circle
-        cx="122"
-        cy="73"
-        r="6.5"
-        fill="#F1C29B"
-        stroke="#141619"
-        strokeWidth="3"
-      />
+      <circle cx="50" cy="73" r="6.5" fill="#F1C29B" stroke="#141619" strokeWidth="3" />
+      <circle cx="122" cy="73" r="6.5" fill="#F1C29B" stroke="#141619" strokeWidth="3" />
       <circle cx="72" cy="67" r="6.5" fill="#FFFFFF" stroke="#141619" strokeWidth="2.5" />
       <circle cx="73" cy="67" r="3" fill="#141619" />
       <circle cx="100" cy="67" r="6.5" fill="#FFFFFF" stroke="#141619" strokeWidth="2.5" />
@@ -132,14 +139,7 @@ export function ArtistMascot({ className = 'h-36 w-36' }: { className?: string }
         strokeWidth="3.5"
       />
       <path d="M74 108L86 126L98 108Z" fill="#FFFFFF" stroke="#141619" strokeWidth="2.5" />
-      <circle
-        cx="125"
-        cy="96"
-        r="11"
-        fill="#F1C29B"
-        stroke="#141619"
-        strokeWidth="3"
-      />
+      <circle cx="125" cy="96" r="11" fill="#F1C29B" stroke="#141619" strokeWidth="3" />
     </svg>
   );
 }
@@ -149,31 +149,9 @@ export function FieldSlideIllustration({ field }: { field: CreativeField }) {
     case 'graphic':
       return (
         <svg viewBox="0 0 220 200" className="h-44 w-44" fill="none">
-          <rect
-            x="44"
-            y="18"
-            width="132"
-            height="164"
-            rx="12"
-            fill="#FAF7F0"
-            stroke="#141619"
-            strokeWidth="4.5"
-          />
-          <circle
-            cx="92"
-            cy="72"
-            r="26"
-            fill="#FCD34D"
-            stroke="#141619"
-            strokeWidth="4"
-          />
-          <polygon
-            points="132,76 164,126 100,126"
-            fill="#FB7185"
-            stroke="#141619"
-            strokeWidth="4"
-            strokeLinejoin="round"
-          />
+          <rect x="44" y="18" width="132" height="164" rx="12" fill="#FAF7F0" stroke="#141619" strokeWidth="4.5" />
+          <circle cx="92" cy="72" r="26" fill="#FCD34D" stroke="#141619" strokeWidth="4" />
+          <polygon points="132,76 164,126 100,126" fill="#FB7185" stroke="#141619" strokeWidth="4" strokeLinejoin="round" />
           <line x1="66" y1="146" x2="154" y2="146" stroke="#141619" strokeWidth="4.5" strokeLinecap="round" />
           <line x1="66" y1="160" x2="124" y2="160" stroke="#141619" strokeWidth="4.5" strokeLinecap="round" />
         </svg>
@@ -190,12 +168,7 @@ export function FieldSlideIllustration({ field }: { field: CreativeField }) {
           <circle cx="76" cy="70" r="12" fill="#FB7185" stroke="#141619" strokeWidth="3.5" />
           <circle cx="110" cy="54" r="12" fill="#FCD34D" stroke="#141619" strokeWidth="3.5" />
           <circle cx="144" cy="70" r="12" fill="#6EE7B7" stroke="#141619" strokeWidth="3.5" />
-          <path
-            d="M52 142C66 102 88 106 98 130C108 152 126 142 136 120"
-            stroke="#141619"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
+          <path d="M52 142C66 102 88 106 98 130C108 152 126 142 136 120" stroke="#141619" strokeWidth="4.5" strokeLinecap="round" />
         </svg>
       );
     case 'comic':

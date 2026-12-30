@@ -5,17 +5,23 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Armchair,
+  BookOpen,
   Brush,
   FolderKanban,
   Gamepad2,
   Home,
   LayoutGrid,
+  LogIn,
   LogOut,
   MessageSquare,
+  Moon,
   Plus,
   ScanLine,
+  Settings,
   Shapes,
   Shirt,
+  Sparkles,
+  Sun,
   Trash2,
   User,
   X,
@@ -34,7 +40,7 @@ interface UserInfo {
   name?: string;
 }
 
-type AppTab = 'beranda' | 'karya' | 'akun';
+type AppTab = 'beranda' | 'karya' | 'pengaturan' | 'akun';
 
 const FIELD_TILE_STYLES: Record<
   CreativeField,
@@ -87,9 +93,13 @@ const FIELD_TILE_STYLES: Record<
 export function DashboardClient() {
   const router = useRouter();
 
+  const [showSplash, setShowSplash] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('beranda');
   const [showFieldPicker, setShowFieldPicker] = useState(false);
+
+  const [darkMode, setDarkMode] = useState(false);
+  const [aiAutoLine, setAiAutoLine] = useState(true);
 
   const [user, setUser] = useState<UserInfo | null>(null);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -103,10 +113,28 @@ export function DashboardClient() {
   const [authLoading, setAuthLoading] = useState(false);
 
   useEffect(() => {
+    const splashTimer = setTimeout(() => setShowSplash(false), 1050);
+
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as { standalone?: boolean }).standalone === true;
     const seen = window.localStorage.getItem('vektra_onboarded');
-    if (!seen) {
+    if (!seen && !isStandalone) {
       setShowOnboarding(true);
+    } else if (isStandalone && !seen) {
+      window.localStorage.setItem('vektra_onboarded', '1');
     }
+
+    const savedDark = window.localStorage.getItem('vektra_dark_mode') === '1';
+    setDarkMode(savedDark);
+    document.documentElement.classList.toggle('dark', savedDark);
+
+    const savedAiLine = window.localStorage.getItem('vektra_ai_line');
+    if (savedAiLine !== null) {
+      setAiAutoLine(savedAiLine === '1');
+    }
+
+    return () => clearTimeout(splashTimer);
   }, []);
 
   useEffect(() => {
@@ -133,6 +161,19 @@ export function DashboardClient() {
     });
   }, [supabaseReady]);
 
+  const toggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    window.localStorage.setItem('vektra_dark_mode', next ? '1' : '0');
+    document.documentElement.classList.toggle('dark', next);
+  };
+
+  const toggleAiLine = () => {
+    const next = !aiAutoLine;
+    setAiAutoLine(next);
+    window.localStorage.setItem('vektra_ai_line', next ? '1' : '0');
+  };
+
   const finishOnboarding = () => {
     window.localStorage.setItem('vektra_onboarded', '1');
     setShowOnboarding(false);
@@ -145,6 +186,7 @@ export function DashboardClient() {
       provider: 'google',
       options: {
         redirectTo: `${window.location.origin}/auth/callback`,
+        queryParams: { prompt: 'select_account' },
       },
     });
   };
@@ -219,6 +261,22 @@ export function DashboardClient() {
     router.push(`/studio?${params.toString()}`);
   };
 
+  if (showSplash) {
+    return (
+      <div className="animate-splash-out fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[#090D16] text-white">
+        <div className="animate-pop-in flex flex-col items-center gap-3">
+          <VektraLogoMark className="h-24 w-24 shadow-2xl" />
+          <div className="text-center">
+            <div className="text-2xl font-black tracking-[0.18em]">VEKTRA</div>
+            <div className="text-xs font-medium text-sky-300">
+              AI Creative Studio
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (showOnboarding) {
     return <OnboardingFlow onFinish={finishOnboarding} />;
   }
@@ -285,22 +343,22 @@ export function DashboardClient() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#FAF7F0] pb-28 text-[#141619]">
+    <div className="min-h-dvh bg-[var(--background)] pb-24 text-[var(--foreground)]">
       {activeTab === 'akun' && !user ? (
-        <div className="flex min-h-[calc(100dvh-6rem)] flex-col items-center justify-center bg-[#FCD34D] px-5 pt-8 pb-12">
+        <div className="flex min-h-[calc(100dvh-4.5rem)] flex-col items-center justify-center bg-[#FCD34D] px-5 pt-8 pb-10">
           <div className="w-full max-w-sm">
             <div className="animate-float-slow relative z-10 -mb-5 flex justify-center">
               <ArtistMascot className="h-36 w-44" />
             </div>
 
-            <div className="vektra-card-lg animate-pop-in relative z-20 rounded-[28px] bg-[#FAF7F0] p-6">
-              <h1 className="mb-5 text-center text-2xl font-black tracking-tight text-[#141619]">
+            <div className="vektra-card-lg animate-pop-in relative z-20 rounded-[28px] bg-[#FAF7F0] p-6 text-[#141619]">
+              <h1 className="mb-5 text-center text-2xl font-black tracking-tight">
                 Halo, seniman!
               </h1>
 
               <form onSubmit={handleEmailAuth} className="space-y-3.5">
                 <div>
-                  <label className="mb-1 block text-xs font-extrabold text-[#141619]">
+                  <label className="mb-1 block text-xs font-extrabold">
                     Email
                   </label>
                   <input
@@ -314,7 +372,7 @@ export function DashboardClient() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-extrabold text-[#141619]">
+                  <label className="mb-1 block text-xs font-extrabold">
                     Kata sandi
                   </label>
                   <input
@@ -372,15 +430,17 @@ export function DashboardClient() {
           </div>
         </div>
       ) : (
-        <div className="mx-auto max-w-3xl space-y-6 px-5 pt-6">
+        <div className="animate-pop-in mx-auto max-w-3xl space-y-6 px-5 pt-6">
           <header className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <VektraLogoMark className="h-10 w-10 shrink-0" />
-              <h1 className="text-2xl leading-tight font-black tracking-tight text-[#141619] sm:text-3xl">
+              <VektraLogoMark className="h-11 w-11 shrink-0" />
+              <h1 className="text-2xl leading-tight font-black tracking-tight sm:text-3xl">
                 {activeTab === 'beranda'
                   ? 'Mau gambar apa?'
                   : activeTab === 'karya'
                   ? 'Galeri Karya'
+                  : activeTab === 'pengaturan'
+                  ? 'Pengaturan'
                   : 'Akun Kreator'}
               </h1>
             </div>
@@ -391,7 +451,7 @@ export function DashboardClient() {
                 type="button"
                 onClick={() => setActiveTab('akun')}
                 aria-label="Profil Akun"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#141619] text-sm font-extrabold text-white transition hover:scale-105"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#141619] text-sm font-extrabold text-white ring-2 ring-sky-400/40 transition hover:scale-105"
               >
                 {user?.name ? user.name[0].toUpperCase() : 'V'}
               </button>
@@ -416,9 +476,7 @@ export function DashboardClient() {
                       >
                         {tile.icon}
                       </div>
-                      <span className="text-xs font-bold text-[#141619]">
-                        {tile.label}
-                      </span>
+                      <span className="text-xs font-bold">{tile.label}</span>
                     </button>
                   );
                 })}
@@ -430,7 +488,7 @@ export function DashboardClient() {
                   <div className="flex h-16 w-full items-center justify-center rounded-2xl bg-[#141619] text-white transition duration-150 group-active:scale-95 sm:h-20">
                     <ScanLine className="h-6 w-6" />
                   </div>
-                  <span className="text-xs font-bold text-[#141619]">Scan</span>
+                  <span className="text-xs font-bold">Scan</span>
                 </Link>
               </section>
 
@@ -462,7 +520,7 @@ export function DashboardClient() {
 
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-black tracking-tight text-[#141619]">
+                  <h2 className="text-base font-black tracking-tight">
                     Terakhir dikerjakan
                   </h2>
                   {projects.length > 0 && (
@@ -477,11 +535,11 @@ export function DashboardClient() {
                 </div>
 
                 {loading ? (
-                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white/60 p-8 text-center text-xs font-semibold text-slate-500">
+                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-[var(--surface)] p-8 text-center text-xs font-semibold text-slate-500">
                     Memuat karya Anda...
                   </div>
                 ) : projects.length === 0 ? (
-                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 p-6 text-center text-xs font-semibold text-slate-500">
+                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-[var(--surface)] p-6 text-center text-xs font-semibold text-slate-500">
                     {user
                       ? 'Belum ada karya tersimpan. Pilih bidang di atas atau buka Kanvas Kosong untuk mulai berkarya.'
                       : 'Masuk di tab Akun untuk menyimpan karya ke cloud, atau langsung coret di Kanvas Kosong.'}
@@ -494,9 +552,9 @@ export function DashboardClient() {
                         <Link
                           key={proj.id}
                           href={`/studio?id=${proj.id}`}
-                          className="group overflow-hidden rounded-2xl border-2 border-[#141619]/10 bg-white p-2.5 transition hover:border-[#141619]"
+                          className="group overflow-hidden rounded-2xl border-2 border-slate-200 bg-[var(--surface)] p-2.5 transition hover:border-[#1D4ED8] dark:border-slate-700"
                         >
-                          <div className="aspect-[4/3] overflow-hidden rounded-xl bg-[#FAF7F0]">
+                          <div className="aspect-[4/3] overflow-hidden rounded-xl bg-[var(--surface-muted)]">
                             {proj.thumbnail_url ? (
                               <img
                                 src={proj.thumbnail_url}
@@ -510,7 +568,7 @@ export function DashboardClient() {
                             )}
                           </div>
                           <div className="mt-2.5 px-1">
-                            <div className="truncate text-sm font-extrabold text-[#141619]">
+                            <div className="truncate text-sm font-extrabold">
                               {proj.title}
                             </div>
                             <div className="text-[11px] font-semibold text-slate-500">
@@ -529,9 +587,9 @@ export function DashboardClient() {
           {activeTab === 'karya' && (
             <section className="space-y-4">
               {projects.length === 0 ? (
-                <div className="rounded-3xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
+                <div className="rounded-3xl border-2 border-dashed border-slate-300 bg-[var(--surface)] p-10 text-center">
                   <FolderKanban className="mx-auto mb-3 h-8 w-8 text-slate-400" />
-                  <p className="text-sm font-bold text-slate-600">
+                  <p className="text-sm font-bold text-slate-500">
                     {user
                       ? 'Belum ada karya di cloud Anda.'
                       : 'Masuk di tab Akun untuk melihat galeri karya cloud Anda.'}
@@ -551,10 +609,10 @@ export function DashboardClient() {
                     return (
                       <article
                         key={proj.id}
-                        className="vektra-card overflow-hidden rounded-2xl bg-white p-2.5"
+                        className="vektra-card overflow-hidden rounded-2xl bg-[var(--surface)] p-2.5"
                       >
                         <Link href={`/studio?id=${proj.id}`} className="block">
-                          <div className="aspect-[4/3] overflow-hidden rounded-xl bg-[#FAF7F0]">
+                          <div className="aspect-[4/3] overflow-hidden rounded-xl bg-[var(--surface-muted)]">
                             {proj.thumbnail_url ? (
                               <img
                                 src={proj.thumbnail_url}
@@ -570,7 +628,7 @@ export function DashboardClient() {
                         </Link>
                         <div className="mt-2.5 flex items-start justify-between gap-2 px-1">
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-extrabold text-[#141619]">
+                            <div className="truncate text-sm font-extrabold">
                               {proj.title}
                             </div>
                             <div className="text-[11px] font-semibold text-slate-500">
@@ -594,16 +652,125 @@ export function DashboardClient() {
             </section>
           )}
 
+          {activeTab === 'pengaturan' && (
+            <section className="space-y-3">
+              <div className="vektra-card flex items-center justify-between rounded-2xl bg-[var(--surface)] p-4">
+                <div className="flex items-center gap-3">
+                  {darkMode ? (
+                    <Moon className="h-5 w-5 text-sky-400" />
+                  ) : (
+                    <Sun className="h-5 w-5 text-amber-500" />
+                  )}
+                  <div>
+                    <div className="text-sm font-extrabold">Mode Gelap (Dark Mode)</div>
+                    <div className="text-xs text-slate-500">
+                      Ubah tampilan beranda menjadi gelap nyaman di mata
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleDarkMode}
+                  className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition ${
+                    darkMode
+                      ? 'bg-[#1D4ED8] text-white'
+                      : 'bg-slate-200 text-[#141619]'
+                  }`}
+                >
+                  {darkMode ? 'Aktif' : 'Nonaktif'}
+                </button>
+              </div>
+
+              <div className="vektra-card flex items-center justify-between rounded-2xl bg-[var(--surface)] p-4">
+                <div className="flex items-center gap-3">
+                  <Sparkles className="h-5 w-5 text-violet-500" />
+                  <div>
+                    <div className="text-sm font-extrabold">AI Perapi Garis Default</div>
+                    <div className="text-xs text-slate-500">
+                      Otomatis haluskan garis &amp; rapikan bentuk di kanvas
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleAiLine}
+                  className={`rounded-full px-4 py-1.5 text-xs font-extrabold transition ${
+                    aiAutoLine
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-slate-200 text-[#141619]'
+                  }`}
+                >
+                  {aiAutoLine ? 'Aktif' : 'Mati'}
+                </button>
+              </div>
+
+              <div className="vektra-card flex items-center justify-between rounded-2xl bg-[var(--surface)] p-4">
+                <div className="flex items-center gap-3">
+                  <BookOpen className="h-5 w-5 text-sky-500" />
+                  <div>
+                    <div className="text-sm font-extrabold">Panduan 7 Bidang Kreatif</div>
+                    <div className="text-xs text-slate-500">
+                      Putar ulang tur perkenalan fitur Vektra
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowOnboarding(true)}
+                  className="rounded-full bg-[#FDE047] px-4 py-1.5 text-xs font-extrabold text-[#141619]"
+                >
+                  Buka
+                </button>
+              </div>
+
+              <div className="vektra-card space-y-3 rounded-2xl bg-[var(--surface)] p-4">
+                <div className="text-sm font-extrabold">Akun &amp; Sesi</div>
+                {user ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs text-slate-500">
+                      Masuk sebagai <strong className="text-[var(--foreground)]">{user.email}</strong>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold dark:border-slate-700"
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        <span>Ganti Akun</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-3 py-1.5 text-xs font-extrabold text-rose-700"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Keluar</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('akun')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D4ED8] px-4 py-2 text-xs font-extrabold text-white"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>Masuk / Daftar Akun</span>
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
           {activeTab === 'akun' && user && (
-            <section className="vektra-card-lg space-y-4 rounded-[28px] bg-white p-6">
+            <section className="vektra-card-lg space-y-4 rounded-[28px] bg-[var(--surface)] p-6">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1D4ED8] text-lg font-black text-white">
                   {(user.name || 'S')[0].toUpperCase()}
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-[#141619]">
-                    {user.name}
-                  </h2>
+                  <h2 className="text-base font-black">{user.name}</h2>
                   <p className="text-xs font-medium text-slate-500">
                     {user.email}
                   </p>
@@ -613,10 +780,17 @@ export function DashboardClient() {
               <div className="flex flex-wrap gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowOnboarding(true)}
+                  onClick={handleGoogleLogin}
+                  className="vektra-card rounded-xl bg-[#CFE2FF] px-4 py-2 text-xs font-extrabold text-[#141619]"
+                >
+                  Ganti Akun Google
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pengaturan')}
                   className="vektra-card rounded-xl bg-[#FEF08A] px-4 py-2 text-xs font-extrabold text-[#141619]"
                 >
-                  Lihat Panduan 7 Bidang
+                  Buka Pengaturan
                 </button>
                 <button
                   type="button"
@@ -638,12 +812,13 @@ export function DashboardClient() {
 
       <nav
         aria-label="Navigasi Utama"
-        className="fixed right-0 bottom-4 left-0 z-40 flex justify-center px-4"
+        className="fixed right-0 bottom-0 left-0 z-40 border-t-2 border-[#141619]/15 bg-[#141619] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
-        <div className="flex w-full max-w-sm items-center justify-between rounded-full bg-[#141619] p-1.5 shadow-2xl">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-1">
           {[
             { id: 'beranda' as const, label: 'Beranda', icon: <Home className="h-4 w-4" /> },
             { id: 'karya' as const, label: 'Karya', icon: <LayoutGrid className="h-4 w-4" /> },
+            { id: 'pengaturan' as const, label: 'Pengaturan', icon: <Settings className="h-4 w-4" /> },
             { id: 'akun' as const, label: 'Akun', icon: <User className="h-4 w-4" /> },
           ].map((item) => {
             const active = activeTab === item.id;
@@ -652,7 +827,7 @@ export function DashboardClient() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] font-bold transition-all duration-200 ${
+                className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[11px] font-bold transition-all duration-200 ${
                   active
                     ? 'bg-white text-[#141619] shadow'
                     : 'text-slate-400 hover:text-white'

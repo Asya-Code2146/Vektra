@@ -57,8 +57,8 @@ import type {
   ToolType,
 } from '@/types/studio';
 import { HandTrackingPanel, type HandTrackingFrame } from './HandTrackingModal';
+import { MiniBlenderStudio } from './MiniBlenderStudio';
 import { PaperScanModal } from './PaperScanModal';
-import { ThreeViewerModal } from './ThreeViewerModal';
 
 interface StudioWorkspaceProps {
   initialProjectId?: string;
@@ -1469,11 +1469,12 @@ export function StudioWorkspace({
         </div>
       </div>
 
-      <ThreeViewerModal
+      <MiniBlenderStudio
         open={show3DModal}
         onClose={() => setShow3DModal(false)}
         sourceCanvas={displayCanvasRef.current}
-        defaultMode={fieldDef.defaultMeshMode}
+        defaultMeshMode={fieldDef.defaultMeshMode}
+        projectId={projectId}
         projectTitle={title}
       />
 
