@@ -265,6 +265,15 @@ export function StudioWorkspace({
     fontSize: number;
   } | null>(null);
 
+  const [placedImage, setPlacedImage] = useState<{
+    dataUrl: string;
+    w: number;
+    h: number;
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+
   const [userId, setUserId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local'>('idle');
 
@@ -788,19 +797,40 @@ export function StudioWorkspace({
   );
 
   const handleApplyPaperScan = (lineArtCanvas: HTMLCanvasElement) => {
+    const baseScale = Math.min(
+      (CANVAS_W * 0.75) / lineArtCanvas.width,
+      (CANVAS_H * 0.75) / lineArtCanvas.height
+    );
+    setPlacedImage({
+      dataUrl: lineArtCanvas.toDataURL('image/png'),
+      w: lineArtCanvas.width * baseScale,
+      h: lineArtCanvas.height * baseScale,
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+    });
+    showToast('Atur ukuran & posisi gambar, lalu klik Tempel');
+  };
+
+  const commitPlacedImage = () => {
+    if (!placedImage) return;
     const lc = getOrCreateLayerCanvas(activeLayerId);
     const lctx = lc.getContext('2d');
     if (!lctx) return;
-    pushHistory(activeLayerId);
-    const scale = Math.min(
-      (CANVAS_W * 0.85) / lineArtCanvas.width,
-      (CANVAS_H * 0.85) / lineArtCanvas.height
-    );
-    const dw = lineArtCanvas.width * scale;
-    const dh = lineArtCanvas.height * scale;
-    lctx.drawImage(lineArtCanvas, (CANVAS_W - dw) / 2, (CANVAS_H - dh) / 2, dw, dh);
-    compositeLayers();
-    showToast('Sketsa kertas masuk ke kanvas');
+
+    const img = new Image();
+    img.onload = () => {
+      pushHistory(activeLayerId);
+      const dw = placedImage.w * placedImage.scale;
+      const dh = placedImage.h * placedImage.scale;
+      const dx = (CANVAS_W - dw) / 2 + placedImage.offsetX;
+      const dy = (CANVAS_H - dh) / 2 + placedImage.offsetY;
+      lctx.drawImage(img, dx, dy, dw, dh);
+      compositeLayers();
+      setPlacedImage(null);
+      showToast('Gambar ditempel ke kanvas');
+    };
+    img.src = placedImage.dataUrl;
   };
 
   const handleAddLayer = () => {
@@ -926,6 +956,129 @@ export function StudioWorkspace({
           <div className="animate-pop-in pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-[#141619] px-4 py-1.5 text-xs font-bold text-white shadow-lg">
             {toastMsg}
           </div>
+        )}
+
+        {placedImage && (
+          <>
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <img
+                src={placedImage.dataUrl}
+                alt="Pratinjau gambar ditempatkan"
+                style={{
+                  width: `${(placedImage.w * placedImage.scale * 100) / CANVAS_W}%`,
+                  transform: `translate(${placedImage.offsetX / 4}px, ${placedImage.offsetY / 4}px)`,
+                }}
+                className="max-w-none rounded-lg border-2 border-dashed border-[#1D4ED8] bg-white/20 object-contain shadow-lg"
+              />
+            </div>
+
+            <div className="vektra-card-lg animate-sheet-up absolute right-3 bottom-24 left-3 z-40 mx-auto max-w-md space-y-3 rounded-3xl bg-white p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-[#141619]">
+                  Atur Ukuran &amp; Posisi Gambar
+                </span>
+                <span className="text-xs font-bold text-[#1D4ED8]">
+                  {Math.round(placedImage.scale * 100)}%
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlacedImage((p) =>
+                      p ? { ...p, scale: Math.max(0.25, p.scale - 0.15) } : null
+                    )
+                  }
+                  className="rounded-lg border-2 border-[#141619] px-2.5 py-1 text-xs font-extrabold"
+                >
+                  - Kecilkan
+                </button>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={2.2}
+                  step={0.05}
+                  value={placedImage.scale}
+                  onChange={(e) =>
+                    setPlacedImage((p) =>
+                      p ? { ...p, scale: parseFloat(e.target.value) } : null
+                    )
+                  }
+                  className="flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlacedImage((p) =>
+                      p ? { ...p, scale: Math.min(2.2, p.scale + 0.15) } : null
+                    )
+                  }
+                  className="rounded-lg border-2 border-[#141619] px-2.5 py-1 text-xs font-extrabold"
+                >
+                  + Besarkan
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPlacedImage((p) => (p ? { ...p, offsetX: p.offsetX - 40 } : null))
+                    }
+                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPlacedImage((p) => (p ? { ...p, offsetY: p.offsetY - 40 } : null))
+                    }
+                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPlacedImage((p) => (p ? { ...p, offsetY: p.offsetY + 40 } : null))
+                    }
+                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPlacedImage((p) => (p ? { ...p, offsetX: p.offsetX + 40 } : null))
+                    }
+                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
+                  >
+                    →
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPlacedImage(null)}
+                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={commitPlacedImage}
+                    className="vektra-card rounded-xl bg-[#1D4ED8] px-4 py-1.5 text-xs font-extrabold text-white"
+                  >
+                    Tempel
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
         )}
 
         {textDraft && (
@@ -1175,6 +1328,24 @@ export function StudioWorkspace({
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                 <span>Auto-Shade</span>
               </button>
+
+              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-[#141619]">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.15))}
+                  className="px-1.5"
+                >
+                  -
+                </button>
+                <span>{Math.round(zoom * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(2.4, z + 0.15))}
+                  className="px-1.5"
+                >
+                  +
+                </button>
+              </div>
             </div>
           </div>
         )}

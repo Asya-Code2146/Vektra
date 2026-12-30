@@ -110,8 +110,8 @@ export function buildProcedural3DFromImageData(
 
   if (mode === 'relief') {
     const texCanvas = document.createElement('canvas');
-    texCanvas.width = Math.min(512, cropW);
-    texCanvas.height = Math.min(512, cropH);
+    texCanvas.width = Math.min(1024, Math.max(256, cropW * 2));
+    texCanvas.height = Math.min(1024, Math.max(256, cropH * 2));
     const tctx = texCanvas.getContext('2d');
     if (tctx) {
       const srcCanvas = document.createElement('canvas');
@@ -131,34 +131,87 @@ export function buildProcedural3DFromImageData(
           texCanvas.width,
           texCanvas.height
         );
+        const tData = tctx.getImageData(0, 0, texCanvas.width, texCanvas.height);
+        const td = tData.data;
+        for (let i = 0; i < td.length; i += 4) {
+          const r = td[i];
+          const g = td[i + 1];
+          const b = td[i + 2];
+          if (r > 242 && g > 242 && b > 242) {
+            td[i + 3] = 0;
+          }
+        }
+        tctx.putImageData(tData, 0, 0);
       }
     }
 
     const texture = new THREE.CanvasTexture(texCanvas);
     texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
 
-    const vCols = gridCols + 1;
+    const segX = Math.min(112, Math.max(48, gridCols + 24));
+    const segY = Math.min(112, Math.max(48, Math.round(aspect * segX)));
+    const vCols = segX + 1;
+    const vRows = segY + 1;
+
+    const rawDepth = new Float32Array(vCols * vRows);
+    for (let gy = 0; gy <= segY; gy++) {
+      for (let gx = 0; gx <= segX; gx++) {
+        const sx = Math.min(
+          width - 1,
+          bounds.x0 + Math.floor((gx / segX) * (cropW - 1))
+        );
+        const sy = Math.min(
+          height - 1,
+          bounds.y0 + Math.floor((gy / segY) * (cropH - 1))
+        );
+        const idx = (sy * width + sx) * 4;
+        const r = data[idx] / 255;
+        const g = data[idx + 1] / 255;
+        const b = data[idx + 2] / 255;
+        const a = data[idx + 3] / 255;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const isBg = a < 0.12 || (r > 0.95 && g > 0.95 && b > 0.95);
+        rawDepth[gy * vCols + gx] = isBg ? 0 : (1 - lum * 0.75) * depthScale * 0.35;
+      }
+    }
+
+    const smoothDepth = new Float32Array(vCols * vRows);
+    for (let gy = 0; gy <= segY; gy++) {
+      for (let gx = 0; gx <= segX; gx++) {
+        let sum = 0;
+        let cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = gx + dx;
+            const ny = gy + dy;
+            if (nx >= 0 && nx <= segX && ny >= 0 && ny <= segY) {
+              sum += rawDepth[ny * vCols + nx];
+              cnt++;
+            }
+          }
+        }
+        smoothDepth[gy * vCols + gx] = sum / Math.max(1, cnt);
+      }
+    }
+
     const positions: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
 
-    for (let gy = 0; gy <= gridRows; gy++) {
-      for (let gx = 0; gx <= gridCols; gx++) {
-        const s = sampleCell(Math.min(gx, gridCols - 1), Math.min(gy, gridRows - 1));
-        const px = (gx / gridCols - 0.5) * worldW;
-        const py = (0.5 - gy / gridRows) * worldH;
-        const pz = s.isBg ? 0 : (0.25 + (1 - s.lum) * 0.75) * depthScale * 0.45;
+    for (let gy = 0; gy <= segY; gy++) {
+      for (let gx = 0; gx <= segX; gx++) {
+        const px = (gx / segX - 0.5) * worldW;
+        const py = (0.5 - gy / segY) * worldH;
+        const pz = smoothDepth[gy * vCols + gx];
         positions.push(px, py, pz);
-        uvs.push(gx / gridCols, 1 - gy / gridRows);
+        uvs.push(gx / segX, 1 - gy / segY);
       }
     }
 
-    for (let gy = 0; gy < gridRows; gy++) {
-      for (let gx = 0; gx < gridCols; gx++) {
-        const s0 = sampleCell(gx, gy);
-        const s1 = sampleCell(Math.min(gx + 1, gridCols - 1), gy);
-        const s2 = sampleCell(gx, Math.min(gy + 1, gridRows - 1));
-        if (s0.isBg && s1.isBg && s2.isBg) continue;
+    for (let gy = 0; gy < segY; gy++) {
+      for (let gx = 0; gx < segX; gx++) {
         const a = gy * vCols + gx;
         const b = a + 1;
         const c = a + vCols;
@@ -175,8 +228,10 @@ export function buildProcedural3DFromImageData(
 
     const material = new THREE.MeshStandardMaterial({
       map: texture,
+      alphaTest: 0.15,
+      transparent: true,
       roughness: 0.45,
-      metalness: 0.1,
+      metalness: 0.08,
       side: THREE.DoubleSide,
       wireframe: Boolean(options.wireframe),
     });
