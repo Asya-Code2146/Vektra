@@ -31,6 +31,7 @@ import {
   buildProcedural3DFromImageData,
   exportGroupToGLB,
   exportGroupToOBJ,
+  hasDrawableArtwork,
 } from '@/ai/meshBuilder3D';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { uploadProjectAsset } from '@/lib/supabase/storage';
@@ -115,7 +116,7 @@ export function MiniBlenderStudio({
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open]);
+  }, [open, sourceCanvas, defaultMeshMode]);
 
   const applyMaterialToObject = useCallback(
     (obj: THREE.Object3D, spec: SceneObjectSpec, mode: ShadingMode) => {
@@ -250,6 +251,47 @@ export function MiniBlenderStudio({
     scene.add(root);
     exportRootRef.current = root;
 
+    if (sourceCanvas) {
+      const sctx = sourceCanvas.getContext('2d');
+      if (sctx) {
+        const imgData = sctx.getImageData(
+          0,
+          0,
+          sourceCanvas.width,
+          sourceCanvas.height
+        );
+        if (hasDrawableArtwork(imgData)) {
+          const group = buildProcedural3DFromImageData(imgData, {
+            mode: defaultMeshMode,
+            resolution: 64,
+            depthScale: 1.0,
+          });
+          const id = 'canvas-auto-3d';
+          group.userData.specId = id;
+          group.userData.isCustom2D = true;
+          group.position.set(0, 1.5, 0);
+          root.add(group);
+          objectMapRef.current.set(id, group);
+          setObjects([
+            {
+              id,
+              name: 'Desain Kanvas 2D → 3D',
+              primitive: 'cube',
+              position: [0, 1.5, 0],
+              rotation: [0, 0, 0],
+              scale: [1, 1, 1],
+              color: '#ffffff',
+              roughness: 0.45,
+              metalness: 0.15,
+              materialPreset: 'plain',
+              visible: true,
+            },
+          ]);
+          setSelectedId(id);
+        }
+      }
+    }
+
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downX = 0;
@@ -327,7 +369,7 @@ export function MiniBlenderStudio({
       orbit.dispose();
       renderer.dispose();
     };
-  }, [open]);
+  }, [open, sourceCanvas, defaultMeshMode]);
 
   useEffect(() => {
     const root = exportRootRef.current;
@@ -405,7 +447,7 @@ export function MiniBlenderStudio({
     const imgData = ctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
     const group = buildProcedural3DFromImageData(imgData, {
       mode: defaultMeshMode,
-      resolution: 40,
+      resolution: 64,
       depthScale: 1.0,
     });
     const id = crypto.randomUUID();

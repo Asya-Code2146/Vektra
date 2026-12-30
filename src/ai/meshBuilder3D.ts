@@ -11,56 +11,154 @@ export interface MeshBuildOptions {
   wireframe?: boolean;
 }
 
+function findArtworkBounds(imageData: ImageData) {
+  const { width, height, data } = imageData;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const a = data[idx + 3];
+      const isInk = a > 25 && (r < 242 || g < 242 || b < 242);
+      if (isInk) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) {
+    return null;
+  }
+
+  const padX = Math.max(8, Math.round((maxX - minX) * 0.08));
+  const padY = Math.max(8, Math.round((maxY - minY) * 0.08));
+  return {
+    x0: Math.max(0, minX - padX),
+    y0: Math.max(0, minY - padY),
+    x1: Math.min(width - 1, maxX + padX),
+    y1: Math.min(height - 1, maxY + padY),
+  };
+}
+
+export function hasDrawableArtwork(imageData: ImageData): boolean {
+  return findArtworkBounds(imageData) !== null;
+}
+
 export function buildProcedural3DFromImageData(
   imageData: ImageData,
   options: Partial<MeshBuildOptions> = {}
 ): THREE.Group {
   const mode: MeshBuildMode = options.mode ?? 'extrude';
-  const resolution = Math.max(16, Math.min(96, options.resolution ?? 48));
-  const depthScale = options.depthScale ?? 1.2;
-  const baseThickness = options.baseThickness ?? 0.25;
+  const resolution = Math.max(20, Math.min(96, options.resolution ?? 64));
+  const depthScale = options.depthScale ?? 1.0;
+  const baseThickness = options.baseThickness ?? 0.22;
 
   const group = new THREE.Group();
   const { width, height, data } = imageData;
+  const bounds = findArtworkBounds(imageData);
+
+  if (!bounds) {
+    const fallbackGeo = new THREE.BoxGeometry(1.4, 1.4, 0.5);
+    const fallbackMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      roughness: 0.35,
+      metalness: 0.2,
+      wireframe: Boolean(options.wireframe),
+    });
+    group.add(new THREE.Mesh(fallbackGeo, fallbackMat));
+    return group;
+  }
+
+  const cropW = Math.max(1, bounds.x1 - bounds.x0 + 1);
+  const cropH = Math.max(1, bounds.y1 - bounds.y0 + 1);
+  const aspect = cropH / cropW;
 
   const gridCols = resolution;
-  const gridRows = Math.max(12, Math.round((height / Math.max(1, width)) * resolution));
-  const cellW = 4 / gridCols;
-  const cellH = (4 * (gridRows / gridCols)) / gridRows;
-
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
+  const gridRows = Math.max(16, Math.round(aspect * resolution));
+  const worldW = aspect > 1 ? 3.2 / aspect : 3.2;
+  const worldH = worldW * aspect;
+  const cellW = worldW / gridCols;
+  const cellH = worldH / gridRows;
 
   const sampleCell = (gx: number, gy: number) => {
-    const sx = Math.min(width - 1, Math.floor((gx / gridCols) * width));
-    const sy = Math.min(height - 1, Math.floor((gy / gridRows) * height));
+    const sx = Math.min(
+      width - 1,
+      bounds.x0 + Math.floor((gx / gridCols) * cropW)
+    );
+    const sy = Math.min(
+      height - 1,
+      bounds.y0 + Math.floor((gy / gridRows) * cropH)
+    );
     const idx = (sy * width + sx) * 4;
     const r = data[idx] / 255;
     const g = data[idx + 1] / 255;
     const b = data[idx + 2] / 255;
     const a = data[idx + 3] / 255;
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    return { r, g, b, a, lum };
+    const isBg = a < 0.12 || (r > 0.95 && g > 0.95 && b > 0.95);
+    return { r, g, b, a, lum, isBg };
   };
 
   if (mode === 'relief') {
+    const texCanvas = document.createElement('canvas');
+    texCanvas.width = Math.min(512, cropW);
+    texCanvas.height = Math.min(512, cropH);
+    const tctx = texCanvas.getContext('2d');
+    if (tctx) {
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = width;
+      srcCanvas.height = height;
+      const sctx = srcCanvas.getContext('2d');
+      if (sctx) {
+        sctx.putImageData(imageData, 0, 0);
+        tctx.drawImage(
+          srcCanvas,
+          bounds.x0,
+          bounds.y0,
+          cropW,
+          cropH,
+          0,
+          0,
+          texCanvas.width,
+          texCanvas.height
+        );
+      }
+    }
+
+    const texture = new THREE.CanvasTexture(texCanvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
     const vCols = gridCols + 1;
-    const vRows = gridRows + 1;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
 
     for (let gy = 0; gy <= gridRows; gy++) {
       for (let gx = 0; gx <= gridCols; gx++) {
         const s = sampleCell(Math.min(gx, gridCols - 1), Math.min(gy, gridRows - 1));
-        const px = (gx / gridCols - 0.5) * 4;
-        const py = (0.5 - gy / gridRows) * 4 * (gridRows / gridCols);
-        const pz = s.a > 0.08 ? (1 - s.lum * 0.65) * depthScale * s.a : 0;
+        const px = (gx / gridCols - 0.5) * worldW;
+        const py = (0.5 - gy / gridRows) * worldH;
+        const pz = s.isBg ? 0 : (0.25 + (1 - s.lum) * 0.75) * depthScale * 0.45;
         positions.push(px, py, pz);
-        colors.push(s.a > 0.08 ? s.r : 0.15, s.a > 0.08 ? s.g : 0.18, s.a > 0.08 ? s.b : 0.24);
+        uvs.push(gx / gridCols, 1 - gy / gridRows);
       }
     }
 
     for (let gy = 0; gy < gridRows; gy++) {
       for (let gx = 0; gx < gridCols; gx++) {
+        const s0 = sampleCell(gx, gy);
+        const s1 = sampleCell(Math.min(gx + 1, gridCols - 1), gy);
+        const s2 = sampleCell(gx, Math.min(gy + 1, gridRows - 1));
+        if (s0.isBg && s1.isBg && s2.isBg) continue;
         const a = gy * vCols + gx;
         const b = a + 1;
         const c = a + vCols;
@@ -71,14 +169,14 @@ export function buildProcedural3DFromImageData(
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
 
     const material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
+      map: texture,
       roughness: 0.45,
-      metalness: 0.15,
+      metalness: 0.1,
       side: THREE.DoubleSide,
       wireframe: Boolean(options.wireframe),
     });
@@ -88,7 +186,11 @@ export function buildProcedural3DFromImageData(
     return group;
   }
 
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
   let vertOffset = 0;
+
   const pushBox = (
     cx: number,
     cy: number,
@@ -138,37 +240,23 @@ export function buildProcedural3DFromImageData(
     vertOffset += 8;
   };
 
-  let activeCells = 0;
   for (let gy = 0; gy < gridRows; gy++) {
     for (let gx = 0; gx < gridCols; gx++) {
       const s = sampleCell(gx, gy);
-      if (s.a < 0.12) continue;
+      if (s.isBg) continue;
 
-      activeCells++;
-      const px = (gx / gridCols - 0.5) * 4 + cellW / 2;
-      const py = (0.5 - gy / gridRows) * 4 * (gridRows / gridCols) - cellH / 2;
+      const px = (gx / gridCols - 0.5) * worldW + cellW / 2;
+      const py = (0.5 - gy / gridRows) * worldH - cellH / 2;
 
-      let hDepth = baseThickness + (1 - s.lum * 0.5) * depthScale;
+      let hDepth = baseThickness + (1 - s.lum * 0.5) * depthScale * 0.65;
       if (mode === 'architecture') {
-        hDepth = baseThickness + (1 - s.lum) * depthScale * 1.8;
+        hDepth = baseThickness + (1 - s.lum) * depthScale * 1.4;
       } else if (mode === 'voxel') {
         hDepth = cellW * Math.max(1, Math.round((1 - s.lum * 0.5) * depthScale * 3));
       }
 
       pushBox(px, py, hDepth / 2, cellW * 0.98, cellH * 0.98, hDepth, s.r, s.g, s.b);
     }
-  }
-
-  if (activeCells === 0) {
-    const fallbackGeo = new THREE.BoxGeometry(1.6, 1.6, 0.6);
-    const fallbackMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.35,
-      metalness: 0.25,
-      wireframe: Boolean(options.wireframe),
-    });
-    group.add(new THREE.Mesh(fallbackGeo, fallbackMat));
-    return group;
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -188,13 +276,13 @@ export function buildProcedural3DFromImageData(
   group.add(mesh);
 
   if (mode === 'architecture') {
-    const plinthGeo = new THREE.BoxGeometry(4.4, 4.4 * (gridRows / gridCols), 0.12);
+    const plinthGeo = new THREE.BoxGeometry(worldW + 0.4, worldH + 0.4, 0.1);
     const plinthMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       roughness: 0.85,
     });
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
-    plinth.position.z = -0.06;
+    plinth.position.z = -0.05;
     group.add(plinth);
   }
 
