@@ -59,10 +59,10 @@ export function VektraLogoMark({ className = 'h-10 w-10' }: { className?: string
   );
 }
 
-export function ArtistMascot({ className = 'h-36 w-36' }: { className?: string }) {
+export function ArtistMascot({ className = 'h-32 w-40' }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 180 150"
+      viewBox="0 0 200 150"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
@@ -90,23 +90,23 @@ export function ArtistMascot({ className = 'h-36 w-36' }: { className?: string }
         strokeLinecap="round"
       />
       <rect
-        x="126"
-        y="26"
-        width="16"
+        x="146"
+        y="28"
+        width="15"
         height="72"
         rx="3"
-        transform="rotate(20 126 26)"
+        transform="rotate(16 146 28)"
         fill="#FCD34D"
         stroke="#141619"
         strokeWidth="3.5"
       />
       <rect
-        x="130"
-        y="16"
-        width="16"
-        height="13"
+        x="149"
+        y="18"
+        width="15"
+        height="12"
         rx="3"
-        transform="rotate(20 130 16)"
+        transform="rotate(16 149 18)"
         fill="#F9A8D4"
         stroke="#141619"
         strokeWidth="3.5"
@@ -139,7 +139,7 @@ export function ArtistMascot({ className = 'h-36 w-36' }: { className?: string }
         strokeWidth="3.5"
       />
       <path d="M74 108L86 126L98 108Z" fill="#FFFFFF" stroke="#141619" strokeWidth="2.5" />
-      <circle cx="125" cy="96" r="11" fill="#F1C29B" stroke="#141619" strokeWidth="3" />
+      <circle cx="144" cy="108" r="10.5" fill="#F1C29B" stroke="#141619" strokeWidth="3" />
     </svg>
   );
 }
