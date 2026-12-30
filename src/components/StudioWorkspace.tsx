@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { correctStroke } from '@/ai/lineCorrection';
+import { paintPromptToCanvas } from '@/ai/promptPainter';
 import {
   applyAutoShading,
   generateHarmonyPalette,
@@ -250,8 +251,9 @@ export function StudioWorkspace({
   const [pan, setPan] = useState({ x: 0, y: 0 });
 
   const [activeSheet, setActiveSheet] = useState<
-    'none' | 'shapes' | 'menu' | 'export' | 'layers' | 'fields' | 'color'
+    'none' | 'shapes' | 'menu' | 'export' | 'layers' | 'fields' | 'color' | 'prompt'
   >('none');
+  const [promptInput, setPromptInput] = useState('');
   const [show3DModal, setShow3DModal] = useState(false);
   const [showPaperScan, setShowPaperScan] = useState(initialOpenScan);
   const [handTrackingActive, setHandTrackingActive] = useState(false);
@@ -548,6 +550,20 @@ export function StudioWorkspace({
     }
   };
 
+  const handleGeneratePromptImage = (e?: React.FormEvent, customText?: string) => {
+    if (e) e.preventDefault();
+    const text = (customText ?? promptInput).trim();
+    if (!text) return;
+    const lc = getOrCreateLayerCanvas(activeLayerId);
+    const lctx = lc.getContext('2d');
+    if (!lctx) return;
+    pushHistory(activeLayerId);
+    const msg = paintPromptToCanvas(lctx, CANVAS_W, CANVAS_H, text);
+    compositeLayers();
+    setActiveSheet('none');
+    showToast(msg);
+  };
+
   const commitTextDraft = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!textDraft || !textDraft.value.trim()) {
@@ -840,6 +856,17 @@ export function StudioWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setActiveSheet((s) => (s === 'prompt' ? 'none' : 'prompt'))
+            }
+            aria-label="Prompt Gambar AI"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#FDE047] px-3 text-xs font-extrabold text-[#141619] shadow-md transition hover:scale-105 active:scale-95"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span className="hidden sm:inline">AI Gambar</span>
+          </button>
           <button
             type="button"
             onClick={handleUndo}
@@ -1388,6 +1415,65 @@ export function StudioWorkspace({
               <span>{brushSize}px</span>
             </div>
           </div>
+        )}
+
+        {activeSheet === 'prompt' && (
+          <form
+            onSubmit={handleGeneratePromptImage}
+            className="animate-sheet-up absolute right-3 bottom-24 left-3 z-30 mx-auto max-w-md rounded-[28px] bg-white p-4 shadow-2xl"
+          >
+            <div className="mb-2.5 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-sm font-black text-[#141619]">
+                <Sparkles className="h-4 w-4 text-amber-500" />
+                <span>Prompt Gambar AI</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSheet('none')}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <input
+              type="text"
+              autoFocus
+              placeholder="Misal: Pemandangan gunung senja dan rumah"
+              value={promptInput}
+              onChange={(e) => setPromptInput(e.target.value)}
+              className="w-full rounded-xl border-2 border-[#141619] bg-[#FAF7F0] px-3 py-2.5 text-sm font-semibold text-[#141619] focus:outline-none"
+            />
+
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {[
+                'Gunung senja dengan rumah',
+                'Robot lucu biru',
+                'Roket luar angkasa',
+                'Bunga taman',
+                'Gaun fashion pink',
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setPromptInput(preset);
+                    handleGeneratePromptImage(undefined, preset);
+                  }}
+                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-[#141619] hover:border-[#1D4ED8]"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              className="vektra-card mt-3 w-full rounded-2xl bg-[#1D4ED8] py-2.5 text-xs font-extrabold text-white"
+            >
+              Buat Gambar di Kanvas
+            </button>
+          </form>
         )}
       </main>
 
