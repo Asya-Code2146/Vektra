@@ -274,6 +274,26 @@ export function StudioWorkspace({
     offsetY: number;
   } | null>(null);
 
+  const imageGestureRef = useRef<{
+    pointers: Map<number, { x: number; y: number }>;
+    mode: 'drag' | 'corner' | 'pinch';
+    startX: number;
+    startY: number;
+    startOffsetX: number;
+    startOffsetY: number;
+    startScale: number;
+    startPinchDist: number;
+  }>({
+    pointers: new Map(),
+    mode: 'drag',
+    startX: 0,
+    startY: 0,
+    startOffsetX: 0,
+    startOffsetY: 0,
+    startScale: 1,
+    startPinchDist: 0,
+  });
+
   const [userId, setUserId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local'>('idle');
 
@@ -960,123 +980,134 @@ export function StudioWorkspace({
 
         {placedImage && (
           <>
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <img
-                src={placedImage.dataUrl}
-                alt="Pratinjau gambar ditempatkan"
+            <div
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const g = imageGestureRef.current;
+                g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (g.pointers.size === 2) {
+                  const pts = Array.from(g.pointers.values());
+                  g.mode = 'pinch';
+                  g.startPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                  g.startScale = placedImage.scale;
+                } else {
+                  g.mode = 'drag';
+                  g.startX = e.clientX;
+                  g.startY = e.clientY;
+                  g.startOffsetX = placedImage.offsetX;
+                  g.startOffsetY = placedImage.offsetY;
+                }
+              }}
+              onPointerMove={(e) => {
+                const g = imageGestureRef.current;
+                if (!g.pointers.has(e.pointerId)) return;
+                g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                const rect = displayCanvasRef.current?.getBoundingClientRect();
+                const ratioX = rect && rect.width > 0 ? CANVAS_W / rect.width : 2;
+                const ratioY = rect && rect.height > 0 ? CANVAS_H / rect.height : 2;
+
+                if (g.mode === 'pinch' && g.pointers.size === 2) {
+                  const pts = Array.from(g.pointers.values());
+                  const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                  if (g.startPinchDist > 10) {
+                    const nextScale = Math.max(
+                      0.2,
+                      Math.min(3.0, g.startScale * (dist / g.startPinchDist))
+                    );
+                    setPlacedImage((p) => (p ? { ...p, scale: nextScale } : null));
+                  }
+                } else if (g.mode === 'corner') {
+                  const dx = e.clientX - g.startX;
+                  const nextScale = Math.max(
+                    0.2,
+                    Math.min(3.0, g.startScale + dx / 140)
+                  );
+                  setPlacedImage((p) => (p ? { ...p, scale: nextScale } : null));
+                } else if (g.mode === 'drag') {
+                  const dx = (e.clientX - g.startX) * ratioX;
+                  const dy = (e.clientY - g.startY) * ratioY;
+                  setPlacedImage((p) =>
+                    p
+                      ? {
+                          ...p,
+                          offsetX: g.startOffsetX + dx,
+                          offsetY: g.startOffsetY + dy,
+                        }
+                      : null
+                  );
+                }
+              }}
+              onPointerUp={(e) => {
+                const g = imageGestureRef.current;
+                g.pointers.delete(e.pointerId);
+              }}
+              onPointerCancel={(e) => {
+                imageGestureRef.current.pointers.delete(e.pointerId);
+              }}
+              className="vektra-draw-canvas absolute inset-0 z-30 flex items-center justify-center"
+            >
+              <div
                 style={{
                   width: `${(placedImage.w * placedImage.scale * 100) / CANVAS_W}%`,
-                  transform: `translate(${placedImage.offsetX / 4}px, ${placedImage.offsetY / 4}px)`,
+                  transform: `translate(${
+                    (placedImage.offsetX *
+                      (displayCanvasRef.current?.clientWidth || 360)) /
+                    CANVAS_W
+                  }px, ${
+                    (placedImage.offsetY *
+                      (displayCanvasRef.current?.clientHeight || 240)) /
+                    CANVAS_H
+                  }px)`,
                 }}
-                className="max-w-none rounded-lg border-2 border-dashed border-[#1D4ED8] bg-white/20 object-contain shadow-lg"
-              />
+                className="relative cursor-move border-2 border-dashed border-[#1D4ED8] bg-white/10"
+              >
+                <img
+                  src={placedImage.dataUrl}
+                  alt="Atur gambar dengan tangan"
+                  draggable={false}
+                  className="pointer-events-none h-auto w-full select-none"
+                />
+                {['-top-2 -left-2', '-top-2 -right-2', '-bottom-2 -left-2', '-bottom-2 -right-2'].map(
+                  (pos, idx) => (
+                    <div
+                      key={idx}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.parentElement?.parentElement?.setPointerCapture(
+                          e.pointerId
+                        );
+                        const g = imageGestureRef.current;
+                        g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                        g.mode = 'corner';
+                        g.startX = e.clientX;
+                        g.startScale = placedImage.scale;
+                      }}
+                      className={`absolute ${pos} h-5 w-5 rounded-full border-2 border-white bg-[#1D4ED8] shadow-md`}
+                    />
+                  )
+                )}
+              </div>
             </div>
 
-            <div className="vektra-card-lg animate-sheet-up absolute right-3 bottom-24 left-3 z-40 mx-auto max-w-md space-y-3 rounded-3xl bg-white p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-[#141619]">
-                  Atur Ukuran &amp; Posisi Gambar
-                </span>
-                <span className="text-xs font-bold text-[#1D4ED8]">
-                  {Math.round(placedImage.scale * 100)}%
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPlacedImage((p) =>
-                      p ? { ...p, scale: Math.max(0.25, p.scale - 0.15) } : null
-                    )
-                  }
-                  className="rounded-lg border-2 border-[#141619] px-2.5 py-1 text-xs font-extrabold"
-                >
-                  - Kecilkan
-                </button>
-                <input
-                  type="range"
-                  min={0.25}
-                  max={2.2}
-                  step={0.05}
-                  value={placedImage.scale}
-                  onChange={(e) =>
-                    setPlacedImage((p) =>
-                      p ? { ...p, scale: parseFloat(e.target.value) } : null
-                    )
-                  }
-                  className="flex-1"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPlacedImage((p) =>
-                      p ? { ...p, scale: Math.min(2.2, p.scale + 0.15) } : null
-                    )
-                  }
-                  className="rounded-lg border-2 border-[#141619] px-2.5 py-1 text-xs font-extrabold"
-                >
-                  + Besarkan
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlacedImage((p) => (p ? { ...p, offsetX: p.offsetX - 40 } : null))
-                    }
-                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
-                  >
-                    ←
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlacedImage((p) => (p ? { ...p, offsetY: p.offsetY - 40 } : null))
-                    }
-                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlacedImage((p) => (p ? { ...p, offsetY: p.offsetY + 40 } : null))
-                    }
-                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlacedImage((p) => (p ? { ...p, offsetX: p.offsetX + 40 } : null))
-                    }
-                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold"
-                  >
-                    →
-                  </button>
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPlacedImage(null)}
-                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={commitPlacedImage}
-                    className="vektra-card rounded-xl bg-[#1D4ED8] px-4 py-1.5 text-xs font-extrabold text-white"
-                  >
-                    Tempel
-                  </button>
-                </div>
-              </div>
+            <div className="animate-sheet-up absolute bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-2 shadow-2xl">
+              <span className="px-1.5 text-[11px] font-bold text-slate-600">
+                Cubit / tarik sudut ({Math.round(placedImage.scale * 100)}%)
+              </span>
+              <button
+                type="button"
+                onClick={() => setPlacedImage(null)}
+                className="rounded-full border border-slate-300 px-3 py-1 text-xs font-bold text-slate-600"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={commitPlacedImage}
+                className="rounded-full bg-[#1D4ED8] px-4 py-1 text-xs font-extrabold text-white"
+              >
+                Tempel
+              </button>
             </div>
           </>
         )}
