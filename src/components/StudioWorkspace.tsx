@@ -68,8 +68,8 @@ interface StudioWorkspaceProps {
   initialOpenScan?: boolean;
 }
 
-const CANVAS_W = 1280;
-const CANVAS_H = 800;
+const CANVAS_W = 1000;
+const CANVAS_H = 1200;
 
 function drawOverlayGuides(
   ctx: CanvasRenderingContext2D,
@@ -948,7 +948,7 @@ export function StudioWorkspace({
 
       <main className="relative flex min-h-0 flex-1 items-center justify-center px-3 pb-24 sm:px-5">
         <div
-          className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[28px] bg-white shadow-xl"
+          className="relative aspect-[5/6] h-full max-h-full max-w-full overflow-hidden rounded-[28px] bg-white shadow-xl"
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
             transformOrigin: 'center center',
@@ -962,15 +962,14 @@ export function StudioWorkspace({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            className="vektra-draw-canvas h-full w-full object-contain"
+            className="vektra-draw-canvas h-full w-full"
           />
           <canvas
             ref={guideCanvasRef}
             width={CANVAS_W}
             height={CANVAS_H}
-            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            className="pointer-events-none absolute inset-0 h-full w-full"
           />
-        </div>
 
         {toastMsg && (
           <div className="animate-pop-in pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-[#141619] px-4 py-1.5 text-xs font-bold text-white shadow-lg">
@@ -1089,27 +1088,30 @@ export function StudioWorkspace({
                 )}
               </div>
             </div>
-
-            <div className="animate-sheet-up absolute bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-2 shadow-2xl">
-              <span className="px-1.5 text-[11px] font-bold text-slate-600">
-                Cubit / tarik sudut ({Math.round(placedImage.scale * 100)}%)
-              </span>
-              <button
-                type="button"
-                onClick={() => setPlacedImage(null)}
-                className="rounded-full border border-slate-300 px-3 py-1 text-xs font-bold text-slate-600"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={commitPlacedImage}
-                className="rounded-full bg-[#1D4ED8] px-4 py-1 text-xs font-extrabold text-white"
-              >
-                Tempel
-              </button>
-            </div>
           </>
+        )}
+        </div>
+
+        {placedImage && (
+          <div className="animate-sheet-up absolute bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-2 shadow-2xl">
+            <span className="px-1.5 text-[11px] font-bold text-slate-600">
+              Cubit / tarik sudut ({Math.round(placedImage.scale * 100)}%)
+            </span>
+            <button
+              type="button"
+              onClick={() => setPlacedImage(null)}
+              className="rounded-full border border-slate-300 px-3 py-1 text-xs font-bold text-slate-600"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={commitPlacedImage}
+              className="rounded-full bg-[#1D4ED8] px-4 py-1 text-xs font-extrabold text-white"
+            >
+              Tempel
+            </button>
+          </div>
         )}
 
         {textDraft && (
