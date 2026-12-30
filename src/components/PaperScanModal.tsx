@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ScanLine, Upload, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, ScanLine, X } from 'lucide-react';
 import { scanPaperSketchToLineArt } from '@/ai/paperScanner';
 
 interface PaperScanModalProps {
@@ -96,17 +96,30 @@ export function PaperScanModal({
       </div>
 
       <div className="space-y-4 p-5">
-        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-900/70 px-4 py-4 text-xs font-medium text-slate-200 hover:border-emerald-400">
-          <Upload className="h-4 w-4 text-emerald-400" />
-          <span>Pilih Foto Sketsa Kertas / Ambil Gambar Kamera</span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-900/70 px-3 py-3.5 text-xs font-semibold text-slate-200 hover:border-emerald-400">
+            <ImageIcon className="h-4 w-4 text-emerald-400" />
+            <span>Pilih dari Galeri HP</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-900/70 px-3 py-3.5 text-xs font-semibold text-slate-200 hover:border-sky-400">
+            <Camera className="h-4 w-4 text-sky-400" />
+            <span>Ambil Foto Kamera</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+          </label>
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
